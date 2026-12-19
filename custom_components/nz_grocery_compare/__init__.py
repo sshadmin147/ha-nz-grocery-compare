@@ -225,7 +225,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         resolved = data.get("resolved") or {}
 
         if chain is None:
-            chain = await builder.pick_cheapest_chain(basket_totals)
+            # Prefer stores that priced every item: a store missing the
+            # expensive things isn't really the cheapest.
+            prices = data.get("prices") or {}
+            complete = {
+                c: t
+                for c, t in basket_totals.items()
+                if all((prices.get(p) or {}).get(c) for p in prices)
+            }
+            chain = await builder.pick_cheapest_chain(complete or basket_totals)
             if chain is None:
                 _LOGGER.warning("NZ Grocery Compare: no prices yet — nothing to stage")
                 return
