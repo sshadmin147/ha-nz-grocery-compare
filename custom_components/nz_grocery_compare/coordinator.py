@@ -32,6 +32,7 @@ from .foodstuffs import FoodstuffsClient, FoodstuffsCookieExpiredError
 from .login_client import InvalidCredentialsError, LoginClient, LoginError
 from .product_map import ProductMap
 from .resolver import ShoppingListManager
+from .sizing import describe, line_cost, parse_request
 from .woolworths import CookieExpiredError, WoolworthsClient, present_name
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,8 +103,8 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Per-phrase quantities (default 1, only >1 stored). Lives here, not
         # in the todo list, so item text stays clean for the resolver.
-        self.quantities: dict[str, int] = {}
-        self._qty_store: Store[dict[str, int]] = Store(
+        self.quantities: dict[str, float] = {}
+        self._qty_store: Store[dict[str, float]] = Store(
             hass, 1, f"{DOMAIN}.quantities.{entry.entry_id}"
         )
         self._qty_loaded = False
@@ -555,6 +556,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
         await self._prune_quantities(set(resolved))
+        self.resolver.prune_shortlists(set(resolved))
         basket_totals = self._compute_basket_totals(prices)
         specials_alerts = await self._fetch_specials_alerts()
         return {
@@ -563,6 +565,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "basket_totals": basket_totals,
             "specials_alerts": specials_alerts,
             "quantities": dict(self.quantities),
+            "shortlists": _copy_shortlists(self.resolver.shortlists),
             "primary_chain": self._primary_chain(),
         }
 
@@ -656,16 +659,19 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     product_id = resolution["product_id"]
                     result = by_id.get(product_id)
                     prices.setdefault(phrase, {})[CHAIN_WOOLWORTHS] = (
-                        {
-                            "product_id": product_id,
-                            "name": present_name(
-                                result.get("name") or result.get("displayName")
-                            ),
-                            "price_nzd": result.get("price"),
-                            "in_stock": result.get("in_stock", True),
-                            "confidence": resolution.get("confidence"),
-                            "reason": resolution.get("reason"),
-                        }
+                        _price_row(
+                            phrase,
+                            CHAIN_WOOLWORTHS,
+                            product_id,
+                            {
+                                **result,
+                                "name": present_name(
+                                    result.get("name") or result.get("displayName")
+                                ),
+                            },
+                            result.get("price"),
+                            resolution,
+                        )
                         if result
                         else None
                     )
@@ -695,14 +701,14 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 product_id = resolution["product_id"]
                 result = by_id.get(product_id)
                 prices.setdefault(phrase, {})[banner] = (
-                    {
-                        "product_id": product_id,
-                        "name": result["name"],
-                        "price_nzd": result["price_nzd"],
-                        "in_stock": result.get("in_stock", True),
-                        "confidence": resolution.get("confidence"),
-                        "reason": resolution.get("reason"),
-                    }
+                    _price_row(
+                        phrase,
+                        banner,
+                        product_id,
+                        result,
+                        result["price_nzd"],
+                        resolution,
+                    )
                     if result
                     else None
                 )
@@ -759,18 +765,22 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     prices[phrase][chain] = new_item
         return prices
 
-    def quantity_for(self, phrase: str) -> int:
-        """The wanted count for a list phrase (default 1)."""
-        return max(1, self.quantities.get(phrase, 1))
+    def quantity_for(self, phrase: str) -> float:
+        """The wanted amount for a list phrase (default 1).
 
-    async def async_set_quantity(self, phrase: str, quantity: int) -> None:
+        Fractional amounts are allowed — they matter for per-kg lines.
+        """
+        qty = self.quantities.get(phrase, 1)
+        return qty if qty and qty > 0 else 1
+
+    async def async_set_quantity(self, phrase: str, quantity: float) -> None:
         """Set how many of a list item to buy, and re-total immediately.
 
         Quantity 1 is the default so it's stored as an absence. Totals are
         recomputed from the prices already in hand and pushed straight to the
         sensors — no network round-trip, the card updates within a beat.
         """
-        if quantity <= 1:
+        if quantity <= 0 or quantity == 1:
             self.quantities.pop(phrase, None)
         else:
             self.quantities[phrase] = quantity
@@ -793,12 +803,97 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             del self.quantities[phrase]
         await self._qty_store.async_save(self.quantities)
 
+    def line_total(self, phrase: str, item: dict[str, Any] | None) -> float | None:
+        """What one list line costs at one chain (weight- and quantity-aware)."""
+        if not item:
+            return None
+        return line_cost(
+            item.get("price_nzd"),
+            bool(item.get("by_weight")),
+            parse_request(phrase),
+            self.quantity_for(phrase),
+        )
+
     def _compute_basket_totals(self, prices: dict[str, Any]) -> dict[str, float]:
-        """Sum per-chain price × quantity across all items that have a price."""
+        """Sum per-chain line totals across all items that have a price."""
         totals: dict[str, float] = {}
         for phrase, chain_data in prices.items():
-            qty = self.quantity_for(phrase)
             for chain, item in chain_data.items():
-                if item and item.get("price_nzd") is not None:
-                    totals[chain] = totals.get(chain, 0.0) + item["price_nzd"] * qty
+                cost = self.line_total(phrase, item)
+                if cost is not None:
+                    totals[chain] = round(totals.get(chain, 0.0) + cost, 2)
         return totals
+
+    # ------------------------------------------------------------------
+    # Product picker
+    # ------------------------------------------------------------------
+
+    async def async_find_options(self, phrase: str) -> dict[str, Any]:
+        """Search every live chain for `phrase` and publish the shortlist."""
+        options = await self.resolver.find_options(phrase, self._live_clients())
+        if self.data:
+            self.async_set_updated_data({
+                **self.data,
+                "shortlists": _copy_shortlists(self.resolver.shortlists),
+            })
+        return options
+
+    async def async_select_product(
+        self, phrase: str, chain: str, product_id: str
+    ) -> None:
+        """Lock `phrase` to one product on one chain and re-price.
+
+        PAK'nSAVE and New World share product IDs, so a pick on one also locks
+        the other — unless the user already chose something there. If the
+        other store doesn't stock it, that store shows "not stocked" rather
+        than guessing a different product.
+        """
+        self.resolver.pin_alias(phrase, chain, product_id)
+        if chain in FOODSTUFFS_CHAINS:
+            for other in FOODSTUFFS_CHAINS - {chain}:
+                if other in self.active_chains and not self.resolver.has_alias(
+                    phrase, other
+                ):
+                    self.resolver.pin_alias(phrase, other, product_id)
+        await self.resolver.async_save_aliases(self.hass)
+        await self.async_request_refresh()
+
+    async def async_clear_selection(self, phrase: str, chain: str | None) -> None:
+        """Forget a locked product so matching runs again."""
+        self.resolver.unpin_alias(phrase, chain)
+        await self.resolver.async_save_aliases(self.hass)
+        await self.async_request_refresh()
+
+
+def _copy_shortlists(
+    shortlists: dict[str, dict[str, list[dict[str, Any]]]],
+) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    return {p: {c: list(opts) for c, opts in per.items()} for p, per in shortlists.items()}
+
+
+def _price_row(
+    phrase: str,
+    chain: str,
+    product_id: str,
+    product: dict[str, Any],
+    price: float | None,
+    resolution: dict[str, Any],
+) -> dict[str, Any]:
+    """One priced line: what was matched, its size and unit price, and a link."""
+    info = describe(
+        {**product, "id": product_id, "price_nzd": price}, chain, parse_request(phrase)
+    )
+    return {
+        "product_id": product_id,
+        "name": info["name"],
+        "size": info["size"],
+        "price_nzd": price,
+        "unit_price": info["unit_price"],
+        "unit": info["unit"],
+        "by_weight": info["by_weight"],
+        "size_match": info["size_match"],
+        "url": info["url"],
+        "in_stock": product.get("in_stock", True),
+        "confidence": resolution.get("confidence"),
+        "reason": resolution.get("reason"),
+    }

@@ -4,7 +4,10 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.nz_grocery_compare import cookie_store
-from custom_components.nz_grocery_compare.cookie_store import MAX_AGE_SECONDS, CookieStore
+from custom_components.nz_grocery_compare.cookie_store import (
+    MAX_AGE_SECONDS,
+    CookieStore,
+)
 
 JAR = {"www.paknsave.co.nz": {"session": "S"}}
 

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import timedelta
 from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.components.hassio import AddonError
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -68,16 +69,35 @@ _APPROVE_RESOLUTION_SCHEMA = vol.Schema(
     }
 )
 
+_SELECT_PRODUCT_SCHEMA = vol.Schema(
+    {
+        vol.Required("phrase"): str,
+        vol.Required("chain"): vol.In(ALL_CHAINS),
+        vol.Required("product_id"): str,
+    }
+)
+
+_CLEAR_SELECTION_SCHEMA = vol.Schema(
+    {
+        vol.Required("phrase"): str,
+        vol.Optional("chain"): vol.In(ALL_CHAINS),
+    }
+)
+
+_FIND_OPTIONS_SCHEMA = vol.Schema({vol.Required("phrase"): str})
+
 _SET_QUANTITY_SCHEMA = vol.Schema(
     {
         vol.Required("phrase"): str,
-        vol.Required("quantity"): vol.All(vol.Coerce(int), vol.Range(min=1, max=99)),
+        vol.Required("quantity"): vol.All(
+            vol.Coerce(float), vol.Range(min=0.1, max=99)
+        ),
     }
 )
 
 
 def _staged_items(
-    chain: str, resolved: dict, prices: dict, quantities: dict[str, int]
+    chain: str, resolved: dict, prices: dict, quantities: dict[str, float]
 ) -> tuple[list[dict], list[dict]]:
     """Split resolved items into what will be added vs skipped (out-of-stock).
 
@@ -96,7 +116,8 @@ def _staged_items(
         row = {
             "name": priced.get("name") or phrase,
             "price_nzd": priced.get("price_nzd"),
-            "quantity": max(1, quantities.get(phrase, 1)),
+            # Carts take whole units; a fractional (per-kg) amount rounds up.
+            "quantity": max(1, math.ceil(quantities.get(phrase, 1))),
         }
         if priced.get("in_stock", True):
             items.append(row)
@@ -395,6 +416,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
     hass.services.async_register(
         DOMAIN, "set_quantity", handle_set_quantity, schema=_SET_QUANTITY_SCHEMA
     )
+
+    async def handle_find_options(call: ServiceCall) -> dict:
+        options = await coordinator.async_find_options(call.data["phrase"])
+        return {"options": options}
+
+    async def handle_select_product(call: ServiceCall) -> None:
+        await coordinator.async_select_product(
+            call.data["phrase"], call.data["chain"], call.data["product_id"]
+        )
+
+    async def handle_clear_selection(call: ServiceCall) -> None:
+        await coordinator.async_clear_selection(
+            call.data["phrase"], call.data.get("chain")
+        )
+
+    hass.services.async_register(
+        DOMAIN, "find_options", handle_find_options,
+        schema=_FIND_OPTIONS_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, "select_product", handle_select_product,
+        schema=_SELECT_PRODUCT_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN, "clear_selection", handle_clear_selection,
+        schema=_CLEAR_SELECTION_SCHEMA,
+    )
     hass.services.async_register(
         DOMAIN, "build_cheapest_cart", handle_build_cheapest_cart
     )
@@ -427,6 +475,7 @@ async def async_unload_entry(
     for service in (
         "rebuild_map", "approve_resolution", "pin_alias", "build_cheapest_cart",
         "build_cart", "approve_cart", "schedule_build", "relogin",
+        "set_quantity", "find_options", "select_product", "clear_selection",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

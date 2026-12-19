@@ -600,6 +600,7 @@ def _normalise_product(hit: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": hit.get("productId") or hit.get("id") or hit.get("objectID"),
         "name": hit.get("name") or hit.get("productName"),
+        "brand": hit.get("brand"),
         "price_nzd": _cents_to_dollars(price_cents),
         "unit": hit.get("displayName") or hit.get("unit"),
         "barcode": None,  # Not on search hits; populated by get_product_detail
@@ -622,6 +623,8 @@ def _normalise_decorated(product: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": product.get("productId") or product.get("id"),
         "name": product.get("name") or product.get("productName"),
+        "brand": product.get("brand"),
+        "unit": product.get("displayName") or product.get("unit"),
         "price_nzd": _cents_to_dollars(price_cents),
         "in_stock": in_stock,
     }

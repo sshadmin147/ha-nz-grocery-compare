@@ -145,7 +145,14 @@ def test_normalise_decorated_price_and_stock() -> None:
         }
     )
 
-    assert result == {"id": "P1", "name": "Milk", "price_nzd": 3.49, "in_stock": True}
+    assert result == {
+        "id": "P1",
+        "name": "Milk",
+        "brand": None,
+        "unit": None,
+        "price_nzd": 3.49,
+        "in_stock": True,
+    }
 
 
 def test_normalise_decorated_in_store_only_is_out_of_stock() -> None:

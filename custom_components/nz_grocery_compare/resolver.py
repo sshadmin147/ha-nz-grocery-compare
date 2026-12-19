@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -20,6 +21,14 @@ from .product_utils import (
     variant_markers,
 )
 from .protocols import GroceryClient
+from .sizing import (
+    SAME_SIZE_TOLERANCE,
+    SHORTLIST_SIZE,
+    describe,
+    parse_request,
+    rank,
+    size_distance,
+)
 from .woolworths import CookieExpiredError
 
 if TYPE_CHECKING:
@@ -120,6 +129,9 @@ class ShoppingListManager:
         # {chain: {phrase_lower: product_id}}
         self._aliases: dict[str, dict[str, str]] = {}
         self._map = product_map
+        # {phrase: {chain: [option, ...]}} — the size-ranked candidates from the
+        # last search for each phrase, for the card's product picker.
+        self.shortlists: dict[str, dict[str, list[dict[str, Any]]]] = {}
 
     def set_map(self, product_map: ProductMap) -> None:
         """Late-bind the map (coordinator loads it after resolver is built)."""
@@ -181,13 +193,23 @@ class ShoppingListManager:
         if self._map is None:
             return None
         exclude = exclude or set()
+        requested = parse_request(phrase_lower)
+
+        def size_ok(entry: dict[str, Any]) -> bool:
+            # A learned "bacon" → 350g mapping must not answer "bacon 800g".
+            if not requested.has_size or entry.get("size") is None:
+                return True
+            dist = size_distance(
+                (float(entry["size"]), entry.get("size_unit") or ""), requested
+            )
+            return dist <= math.log(1 + SAME_SIZE_TOLERANCE)
 
         # 2a: learned phrase — O(1) via the map's phrase index.
         by_phrase = self._map.get_by_phrase(phrase_lower)
         if by_phrase:
             _, entry = by_phrase
             pid = (entry.get("chains") or {}).get(chain)
-            if pid and pid not in exclude:
+            if pid and pid not in exclude and size_ok(entry):
                 return _resolution(pid, "high", "map_phrase")
 
         # 2b: fuzzy token match over mapped product names. Only commit — and
@@ -200,7 +222,7 @@ class ShoppingListManager:
             return None
         for gtin, entry, _ in matches:
             pid = (entry.get("chains") or {}).get(chain)
-            if pid and pid not in exclude:
+            if pid and pid not in exclude and size_ok(entry):
                 self._map.add_phrase(gtin, phrase_lower)
                 return _resolution(pid, "high", "map_match")
 
@@ -227,9 +249,11 @@ class ShoppingListManager:
         if result is not None:
             return result
 
-        # Tier 3: live search.
+        # Tier 3: live search — without the size, which only narrows the
+        # store's keyword search ("drumsticks 1.7kg" finds less than
+        # "drumsticks"); the size is applied when ranking instead.
         try:
-            hits = await client.search(phrase)
+            hits = await client.search(parse_request(phrase).text or phrase)
         except (CookieExpiredError, FoodstuffsCookieExpiredError):
             # An expired session is not a per-item failure — let it out so
             # the coordinator can re-login. Swallowing it here is what left
@@ -299,8 +323,10 @@ class ShoppingListManager:
                 self._map.category_for_phrase(phrase_lower) if map_matches else None
             )
 
+        requested = parse_request(phrase)
+        match_text = requested.text.lower() or phrase_lower
         matched = [
-            h for h in hits if name_satisfies(phrase_lower, _item_name(h)) is not None
+            h for h in hits if name_satisfies(match_text, _item_name(h)) is not None
         ]
 
         # Category-gate the token matches (async — inline, once).
@@ -314,6 +340,25 @@ class ShoppingListManager:
         else:
             candidates = matched
             gated_reason = "search_match"
+
+        # Remember the best few options so the user can pick from them.
+        pool = rank(candidates or matched or hits, chain, requested)
+        self.shortlists.setdefault(phrase, {})[chain] = [
+            describe(h, chain, requested) for h in pool[:SHORTLIST_SIZE]
+        ]
+
+        # A size was asked for ("bacon 800g"): it outranks everything the map
+        # or a brand anchor would say — closest size first, then price per kg.
+        if requested.has_size and candidates:
+            best = rank(candidates, chain, requested)[0]
+            pid = _product_id(best)
+            if pid:
+                match = describe(best, chain, requested)["size_match"]
+                return _resolution(
+                    pid,
+                    "high" if match == "exact" else "low",
+                    f"search_size_{match}",
+                )
 
         # If nothing genuinely IS the phrase, top-hit low as before.
         if not candidates:
@@ -617,12 +662,51 @@ class ShoppingListManager:
             return None
         return _resolution(pid, "high", "barcode_cross_chain")
 
+    async def find_options(
+        self, phrase: str, clients: dict[str, GroceryClient]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Search every chain for `phrase` and store a fresh shortlist.
+
+        Used by the card's product picker for items that were resolved from a
+        pin or the map (which never searched, so have no shortlist yet).
+        """
+        requested = parse_request(phrase)
+        match_text = requested.text.lower() or phrase.lower()
+        out: dict[str, list[dict[str, Any]]] = {}
+        for chain, client in clients.items():
+            try:
+                hits = await client.search(requested.text or phrase)
+            except (CookieExpiredError, FoodstuffsCookieExpiredError):
+                raise
+            except Exception:
+                _LOGGER.exception("Option search failed for %r on %s", phrase, chain)
+                continue
+            matched = [
+                h for h in hits if name_satisfies(match_text, _item_name(h)) is not None
+            ]
+            pool = rank(matched or hits, chain, requested)
+            out[chain] = [describe(h, chain, requested) for h in pool[:SHORTLIST_SIZE]]
+        self.shortlists.setdefault(phrase, {}).update(out)
+        return out
+
+    def prune_shortlists(self, live_phrases: set[str]) -> None:
+        for phrase in set(self.shortlists) - live_phrases:
+            del self.shortlists[phrase]
+
     # ------------------------------------------------------------------
     # Aliases (pinned overrides)
     # ------------------------------------------------------------------
 
     def pin_alias(self, phrase: str, chain: str, product_id: str) -> None:
         self._aliases.setdefault(chain, {})[phrase.lower()] = product_id
+
+    def has_alias(self, phrase: str, chain: str) -> bool:
+        return phrase.lower() in self._aliases.get(chain, {})
+
+    def unpin_alias(self, phrase: str, chain: str | None = None) -> None:
+        """Drop a pin on one chain, or on every chain when `chain` is None."""
+        for c in [chain] if chain else list(self._aliases):
+            self._aliases.get(c, {}).pop(phrase.lower(), None)
 
     async def async_save_aliases(self, hass: HomeAssistant) -> None:
         path = hass.config.path(_ALIASES_FILENAME)

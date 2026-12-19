@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any
 
 from .const import CHAIN_WOOLWORTHS
@@ -29,7 +30,7 @@ class CartBuilder:
         woolworths_client: WoolworthsClient | None,
         foodstuffs_clients: dict[str, FoodstuffsClient],
         prices: dict | None = None,
-        quantities: dict[str, int] | None = None,
+        quantities: dict[str, float] | None = None,
     ) -> dict:
         """Add resolved items to the chain's cart. Returns a summary dict.
 
@@ -75,7 +76,7 @@ class CartBuilder:
                     })
                     continue
 
-            qty = max(1, (quantities or {}).get(phrase, 1))
+            qty = max(1, math.ceil((quantities or {}).get(phrase, 1)))
             try:
                 await client.add_to_cart(product_id, quantity=qty)
                 added.append({

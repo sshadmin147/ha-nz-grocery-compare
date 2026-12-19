@@ -4,7 +4,10 @@ from typing import Any
 
 import pytest
 
-from custom_components.nz_grocery_compare.product_utils import _category_l1, name_satisfies
+from custom_components.nz_grocery_compare.product_utils import (
+    _category_l1,
+    name_satisfies,
+)
 from custom_components.nz_grocery_compare.resolver import ShoppingListManager
 
 from .conftest import FakeClient

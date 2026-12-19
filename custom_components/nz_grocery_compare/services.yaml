@@ -71,8 +71,9 @@ set_quantity:
       example: 2
       selector:
         number:
-          min: 1
+          min: 0.1
           max: 99
+          step: 0.1
           mode: box
 
 build_cheapest_cart:
@@ -136,3 +137,60 @@ rebuild_map:
   description: >-
     Rebuild the barcode-to-product map from your purchase history. Use after
     the matcher starts picking the wrong products.
+
+find_options:
+  name: Find product options
+  description: >-
+    Search every store for a list item and return the closest-sized options,
+    best first, with price per kg/L/item and a link. The card's picker uses this.
+  fields:
+    phrase:
+      name: Phrase
+      description: The shopping-list item to find options for.
+      required: true
+      example: "Medallion middle bacon 800g"
+      selector:
+        text:
+
+select_product:
+  name: Select product
+  description: >-
+    Lock a list item to one product at one store. A pick at PAK'nSAVE or
+    New World also locks the other (they share product IDs) unless you have
+    already chosen something there.
+  fields:
+    phrase:
+      name: Phrase
+      required: true
+      example: "Medallion middle bacon 800g"
+      selector:
+        text:
+    chain:
+      name: Store
+      required: true
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]
+    product_id:
+      name: Product ID
+      required: true
+      example: "5004378-EA-000"
+      selector:
+        text:
+
+clear_selection:
+  name: Clear selection
+  description: Forget a locked product so the item is matched automatically again.
+  fields:
+    phrase:
+      name: Phrase
+      required: true
+      selector:
+        text:
+    chain:
+      name: Store
+      description: Leave empty to clear every store.
+      required: false
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]

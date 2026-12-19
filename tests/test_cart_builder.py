@@ -178,6 +178,7 @@ class _QuantityStub:
     """Enough coordinator for `_compute_basket_totals` — quantities only."""
 
     quantity_for = NzGroceryCoordinator.quantity_for
+    line_total = NzGroceryCoordinator.line_total
 
     def __init__(self, quantities: dict[str, int] | None = None) -> None:
         self.quantities = quantities or {}

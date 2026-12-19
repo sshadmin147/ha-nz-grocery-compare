@@ -12,7 +12,10 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.nz_grocery_compare.const import CHAIN_PAKNSAVE
 from custom_components.nz_grocery_compare.coordinator import NzGroceryCoordinator
-from custom_components.nz_grocery_compare.foodstuffs import FoodstuffsClient, _offer_prices
+from custom_components.nz_grocery_compare.foodstuffs import (
+    FoodstuffsClient,
+    _offer_prices,
+)
 from custom_components.nz_grocery_compare.product_map import ProductMap
 
 TOKEN_URL = "https://www.paknsave.co.nz/api/user/get-current-user"

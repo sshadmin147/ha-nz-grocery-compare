@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import ALL_CHAINS, CHAIN_NEWWORLD, CHAIN_PAKNSAVE, CHAIN_WOOLWORTHS
 from .coordinator import NzGroceryConfigEntry, NzGroceryCoordinator
 from .entity import NzGroceryEntity
+from .sizing import parse_request, search_url
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -109,31 +110,60 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return per-item price, name, and confidence breakdown per shop."""
+        """Per-item, per-shop breakdown: what was matched, size, unit price, link.
+
+        Flat `<chain>`, `<chain>_name` and `<chain>_confidence` keys are kept
+        for anything built against Basket Brain; the card reads the richer
+        `stores` block and `options` (the size-ranked shortlist).
+        """
         data = self.coordinator.data or {}
         prices = data.get("prices", {})
-        quantities = data.get("quantities", {})
+        shortlists = data.get("shortlists", {})
+        resolver = self.coordinator.resolver
         items = []
         for phrase, per_chain in prices.items():
+            requested = parse_request(phrase)
             row: dict[str, Any] = {
                 "item": phrase,
-                "quantity": max(1, quantities.get(phrase, 1)),
+                "search_text": requested.text,
+                "requested_size": _requested_label(requested),
+                "quantity": self.coordinator.quantity_for(phrase),
+                "stores": {},
+                "options": shortlists.get(phrase, {}),
             }
-            for chain in ALL_CHAINS:
+            for chain in self.coordinator.active_chains or ALL_CHAINS:
                 entry = per_chain.get(chain)
                 row[chain] = entry.get("price_nzd") if entry else None
                 row[f"{chain}_name"] = entry.get("name") if entry else None
-                row[f"{chain}_confidence"] = (
-                    entry.get("confidence") if entry else None
-                )
+                row[f"{chain}_confidence"] = entry.get("confidence") if entry else None
+                row["stores"][chain] = {
+                    **(entry or {}),
+                    "found": bool(entry),
+                    "line_total": self.coordinator.line_total(phrase, entry),
+                    "locked": resolver.has_alias(phrase, chain),
+                    "search_url": search_url(chain, requested.text or phrase),
+                }
             items.append(row)
         return {
             "items": items,
+            "chains": self.coordinator.active_chains,
+            "totals": data.get("basket_totals", {}),
             "primary_chain": data.get("primary_chain"),
             # Chains that dropped out of this update. The card uses this to
             # say so plainly instead of showing a silently empty row.
             "degraded_chains": data.get("degraded_chains", []),
         }
+
+
+def _requested_label(requested) -> str | None:
+    if not requested.has_size:
+        return None
+    value, unit = requested.size, requested.unit
+    if unit == "g":
+        return f"{value / 1000:g}kg" if value >= 1000 else f"{value:g}g"
+    if unit == "ml":
+        return f"{value / 1000:g}L" if value >= 1000 else f"{value:g}ml"
+    return f"{value:g}pk"
 
 
 class NzGroceryPendingCartSensor(NzGroceryEntity, SensorEntity):
@@ -201,7 +231,6 @@ class NzGroceryChainItemsSensor(NzGroceryEntity, SensorEntity):
         """
         data = self.coordinator.data or {}
         prices = data.get("prices", {})
-        quantities = data.get("quantities", {})
         items = []
         for phrase, per_chain in prices.items():
             entry = per_chain.get(self._chain)
@@ -210,7 +239,7 @@ class NzGroceryChainItemsSensor(NzGroceryEntity, SensorEntity):
                     "phrase": phrase,
                     "name": entry.get("name") or phrase,
                     "price_nzd": entry["price_nzd"],
-                    "quantity": max(1, quantities.get(phrase, 1)),
+                    "quantity": self.coordinator.quantity_for(phrase),
                     "confidence": entry.get("confidence"),
                 })
         return items
