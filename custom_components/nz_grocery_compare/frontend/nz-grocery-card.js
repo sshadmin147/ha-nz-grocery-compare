@@ -110,6 +110,19 @@ const STYLES = `
   .tag.exact { background: var(--success-color, #43a047); color: #fff; }
   .tag.different { background: var(--warning-color, #f4b400); color: #1a1a1a; }
 
+  .results { margin: 0 16px 12px; border-radius: 12px; overflow: hidden;
+    background: var(--secondary-background-color, rgba(127,127,127,.12)); }
+  .results .rhead { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    font-size: 12px; color: var(--secondary-text-color); }
+  .res { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px;
+    align-items: center; padding: 9px 12px; border-top: 1px solid var(--divider-color); }
+  .res .rn { font-size: 13px; }
+  .res .rn a { color: var(--primary-text-color); text-decoration: none; }
+  .res .rm { font-size: 11px; color: var(--secondary-text-color); margin-top: 2px; }
+  .res .rp { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font-size: 12px; border-radius: 8px; padding: 3px 6px; white-space: nowrap;
+    font-variant-numeric: tabular-nums; border: 1px solid var(--divider-color); }
+  .chip.low { border-color: var(--success-color, #43a047); color: var(--success-color, #43a047); font-weight: 600; }
   .empty { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); }
   .special { display: flex; gap: 10px; align-items: center; padding: 10px 16px;
     border-top: 1px solid var(--divider-color); font-size: 13px; }
@@ -129,6 +142,10 @@ class NzGroceryCard extends HTMLElement {
     this._loading = null; // phrase whose options are loading
     this._busy = false;
     this._sig = "";
+    this._query = "";
+    this._results = null; // {chain: [option]} from search_products
+    this._searching = false;
+    this._added = new Set();
   }
 
   setConfig(config) {
@@ -279,14 +296,64 @@ class NzGroceryCard extends HTMLElement {
 
   _list(items, chains) {
     const add = `<div class="add">
-        <input id="add" placeholder="Add item, e.g. middle bacon 800g" enterkeyhint="done">
-        <button class="btn" data-act="add">Add</button>
-      </div>`;
+        <input id="add" placeholder="Search products, e.g. middle bacon 800g" enterkeyhint="search">
+        <button class="btn" data-act="find">Search</button>
+      </div>${this._resultsPanel(chains)}`;
     if (!items.length) {
       return add + `<div class="empty">The list is empty. Add a size to an item
         (800g, 2L, 12pk) and it'll match that size at each store.</div>`;
     }
     return add + items.map((item) => this._item(item, chains)).join("");
+  }
+
+  /** Search results, merged so PAK'nSAVE and New World (same product IDs)
+   * share one row with a price from each. */
+  _resultsPanel(chains) {
+    if (this._searching) {
+      return `<div class="results"><div class="rhead">Searching ${chains.map((c) => CHAIN_INFO[c].name).join(", ")}…</div></div>`;
+    }
+    if (!this._results) return "";
+    const rows = new Map();
+    for (const c of chains) {
+      for (const o of this._results[c] || []) {
+        if (!o.product_id) continue;
+        const key = c === "woolworths" ? `ww:${o.product_id}` : `fs:${o.product_id}`;
+        const row = rows.get(key) || { ...o, chain: c, prices: {}, order: rows.size };
+        row.prices[c] = o;
+        rows.set(key, row);
+      }
+    }
+    const list = [...rows.values()];
+    const q = esc(this._query);
+    const head = `<div class="rhead"><span style="flex:1">${list.length ? `${list.length} products for “${q}”` : `No products found for “${q}”`}</span>
+      <button class="btn ghost small" data-act="addtext">Add “${q}” as typed</button>
+      <button class="icon" data-act="closeres" aria-label="Close">✕</button></div>`;
+    const body = list.map((r) => {
+      const prices = Object.entries(r.prices);
+      const cheapest = prices.length > 1 ? Math.min(...prices.map(([, o]) => o.price ?? Infinity)) : null;
+      const chips = prices.map(([c, o]) => {
+        const info = CHAIN_INFO[c];
+        return `<span class="chip ${o.price === cheapest ? "low" : ""}"><span class="dot" style="display:inline-block;width:8px;height:8px;background:${info.color};margin-right:4px"></span>${money(o.price)}${o.by_weight ? "/kg" : ""}</span>`;
+      }).join("");
+      const tag = r.size_match && r.size_match !== "unknown"
+        ? `<span class="tag ${r.size_match}">${r.size_match === "exact" ? "right size" : r.size_match === "close" ? "close size" : "different size"}</span>` : "";
+      const added = this._added.has(`${r.chain}:${r.product_id}`);
+      return `<div class="res">
+        <div><div class="rn"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a> ${tag}</div>
+          <div class="rm">${esc([r.size, unitPrice(r)].filter(Boolean).join(" · "))}</div></div>
+        <div class="rp">${chips}</div>
+        <div>${added ? `<span class="note">Added ✓</span>`
+          : `<button class="btn small" data-act="addprod" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-name="${esc(this._listName(r))}">Add</button>`}</div>
+      </div>`;
+    }).join("");
+    return `<div class="results">${head}${body}</div>`;
+  }
+
+  /** What goes on the list: the full product name, plus the weight you asked
+   * for when it's sold by the kg ("NZ Chicken Drumsticks 1.7kg"). */
+  _listName(opt) {
+    const m = this._query.match(/(\d+(?:\.\d+)?)\s*(kg|g)\b/i);
+    return opt.by_weight && m ? `${opt.name} ${m[1]}${m[2].toLowerCase()}` : opt.name;
   }
 
   _item(item, chains) {
@@ -338,6 +405,7 @@ class NzGroceryCard extends HTMLElement {
       <div class="actions">
         <button class="btn ghost small" data-act="pick" data-phrase="${esc(phrase)}">${open ? "Close" : "Change product"}</button>
         <button class="btn ghost small" data-act="done" data-phrase="${esc(phrase)}">Got it ✓</button>
+        <button class="btn ghost small" data-act="remove" data-phrase="${esc(phrase)}">Remove</button>
       </div>
       ${open ? this._picker(item, chains) : ""}
     </div>`;
@@ -423,7 +491,7 @@ class NzGroceryCard extends HTMLElement {
       }));
     const add = root.querySelector("#add");
     if (add) add.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") this._act({ act: "add" });
+      if (ev.key === "Enter") this._act({ act: "find" });
     });
   }
 
@@ -431,14 +499,32 @@ class NzGroceryCard extends HTMLElement {
     const h = this._hass;
     try {
       switch (d.act) {
-        case "add": {
-          const input = this.shadowRoot.querySelector("#add");
-          const text = (input?.value || "").trim();
-          if (!text) return;
-          input.value = "";
-          await h.callService("todo", "add_item", { item: text }, { entity_id: TODO });
-          break;
+        case "find": {
+          const text = (this.shadowRoot.querySelector("#add")?.value || "").trim();
+          if (text.length < 2) return;
+          await this._find(text);
+          return;
         }
+        case "addtext": {
+          if (!this._query) return;
+          await h.callService("todo", "add_item", { item: this._query }, { entity_id: TODO });
+          this._clearSearch();
+          return;
+        }
+        case "closeres":
+          this._clearSearch();
+          return;
+        case "addprod": {
+          this._added.add(`${d.chain}:${d.pid}`);
+          this._render();
+          await h.callService(DOMAIN, "add_product", {
+            chain: d.chain, product_id: d.pid, name: d.name,
+          });
+          return;
+        }
+        case "remove":
+          await h.callService("todo", "remove_item", { item: d.phrase }, { entity_id: TODO });
+          break;
         case "qty": {
           const items = this._attr(this._ids().list, "items") || [];
           const item = items.find((i) => i.item === d.phrase);
@@ -481,6 +567,40 @@ class NzGroceryCard extends HTMLElement {
         detail: { message: `Grocery Compare: ${err.message || err}` }, bubbles: true, composed: true,
       }));
     }
+  }
+
+  async _find(text) {
+    this._query = text;
+    this._results = null;
+    this._added = new Set();
+    this._searching = true;
+    this._render();
+    try {
+      const res = await this._hass.callWS({
+        type: "call_service", domain: DOMAIN, service: "search_products",
+        service_data: { query: text }, return_response: true,
+      });
+      this._results = res?.response?.results || {};
+    } catch (err) {
+      console.error("[nz-grocery-card]", err);
+      this._results = {};
+    } finally {
+      this._searching = false;
+      this._render();
+      const input = this.shadowRoot.querySelector("#add");
+      if (input) input.value = text;
+    }
+  }
+
+  _clearSearch() {
+    this._query = "";
+    this._results = null;
+    this._added = new Set();
+    const input = this.shadowRoot.querySelector("#add");
+    if (input) input.value = "";
+    this._render();
+    const again = this.shadowRoot.querySelector("#add");
+    if (again) again.value = "";
   }
 
   async _search(phrase) {

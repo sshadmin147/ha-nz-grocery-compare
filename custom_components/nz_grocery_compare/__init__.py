@@ -86,6 +86,19 @@ _CLEAR_SELECTION_SCHEMA = vol.Schema(
 
 _FIND_OPTIONS_SCHEMA = vol.Schema({vol.Required("phrase"): str})
 
+_SEARCH_PRODUCTS_SCHEMA = vol.Schema({vol.Required("query"): vol.All(str, vol.Length(min=2))})
+
+_ADD_PRODUCT_SCHEMA = vol.Schema(
+    {
+        vol.Required("chain"): vol.In(ALL_CHAINS),
+        vol.Required("product_id"): str,
+        vol.Required("name"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("quantity", default=1): vol.All(
+            vol.Coerce(float), vol.Range(min=0.1, max=99)
+        ),
+    }
+)
+
 _SET_QUANTITY_SCHEMA = vol.Schema(
     {
         vol.Required("phrase"): str,
@@ -443,6 +456,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         DOMAIN, "find_options", handle_find_options,
         schema=_FIND_OPTIONS_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
+    async def handle_search_products(call: ServiceCall) -> dict:
+        return {"results": await coordinator.async_search_products(call.data["query"])}
+
+    async def handle_add_product(call: ServiceCall) -> dict:
+        item = await coordinator.async_add_product(
+            call.data["chain"], call.data["product_id"], call.data["name"],
+            call.data["quantity"],
+        )
+        return {"item": item}
+
+    hass.services.async_register(
+        DOMAIN, "search_products", handle_search_products,
+        schema=_SEARCH_PRODUCTS_SCHEMA, supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN, "add_product", handle_add_product,
+        schema=_ADD_PRODUCT_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, "select_product", handle_select_product,
         schema=_SELECT_PRODUCT_SCHEMA,
@@ -484,6 +515,7 @@ async def async_unload_entry(
         "rebuild_map", "approve_resolution", "pin_alias", "build_cheapest_cart",
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
+        "search_products", "add_product",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

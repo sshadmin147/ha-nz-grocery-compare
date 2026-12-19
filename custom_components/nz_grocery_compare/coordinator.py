@@ -838,6 +838,29 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             })
         return options
 
+    async def async_search_products(self, query: str) -> dict[str, Any]:
+        return await self.resolver.search_products(query, self._live_clients())
+
+    async def async_add_product(
+        self, chain: str, product_id: str, name: str, quantity: float = 1
+    ) -> str:
+        """Put a specific product on the shopping list, already locked in.
+
+        The list item is the product's full name (brand, name, size), so the
+        other chains match it like-for-like by size; PAK'nSAVE/New World share
+        the product ID and get the same pin.
+        """
+        phrase = " ".join(name.split())
+        await self.hass.services.async_call(
+            "todo", "add_item", {"item": phrase},
+            target={"entity_id": "todo.shopping_list"}, blocking=True,
+        )
+        if quantity and quantity != 1:
+            self.quantities[phrase] = quantity
+            await self._qty_store.async_save(self.quantities)
+        await self.async_select_product(phrase, chain, product_id)
+        return phrase
+
     async def async_select_product(
         self, phrase: str, chain: str, product_id: str
     ) -> None:

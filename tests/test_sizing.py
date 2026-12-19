@@ -165,3 +165,13 @@ def test_pins_can_be_cleared() -> None:
     assert not mgr.has_alias("bacon", NW) and mgr.has_alias("bacon", PS)
     mgr.unpin_alias("bacon")
     assert not mgr.has_alias("bacon", PS)
+
+
+async def test_search_products_ranks_by_size_and_stores_nothing() -> None:
+    mgr = ShoppingListManager()
+    out = await mgr.search_products(
+        "middle bacon 800g", {NW: FakeClient(search_results=_BACON)}
+    )
+    assert [o["product_id"] for o in out[NW]] == ["2-EA-000", "1-EA-000"]
+    assert out[NW][0]["size_match"] == "exact"
+    assert mgr.shortlists == {}

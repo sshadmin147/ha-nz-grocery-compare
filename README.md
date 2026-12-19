@@ -58,8 +58,9 @@ min_height: 600    # optional
 The card registers itself; refresh the browser (or reset the frontend cache in the
 Companion app) after installing.
 
-- **List**: add items, see each store's match with size, price per kg and a link,
-  change quantities, tick items off, and **Change product** to pick from the shortlist.
+- **List**: search for products and add the exact one (PAK'nSAVE and New World prices
+  side by side, closest size first), or add your text as typed; see each store's match with size, price per kg and a link,
+  change quantities, tick items off or remove them, and **Change product** to pick from the shortlist.
   🔒 = you chose this product. ⚠ = unsure match. *≠ size* = no pack near your size.
 - **Specials**: things you buy often that are on special.
 - **Cart**: build the cheapest cart and approve it. Approving only fills your online
@@ -69,6 +70,8 @@ Companion app) after installing.
 
 | Service | What it does |
 |---|---|
+| `nz_grocery_compare.search_products` | Search every store and return products, closest size first (returns a response) |
+| `nz_grocery_compare.add_product` | Add a specific product to the list, already locked in |
 | `nz_grocery_compare.find_options` | Search every store for an item and return the closest-sized options (returns a response) |
 | `nz_grocery_compare.select_product` | Lock an item to a product at a store (PAK'nSAVE/New World picks carry across) |
 | `nz_grocery_compare.clear_selection` | Unlock an item so it's matched automatically again |

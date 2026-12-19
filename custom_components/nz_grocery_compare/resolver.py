@@ -662,6 +662,31 @@ class ShoppingListManager:
             return None
         return _resolution(pid, "high", "barcode_cross_chain")
 
+    async def search_products(
+        self, query: str, clients: dict[str, GroceryClient], limit: int = 8
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Live product search on every chain, for adding items from the card.
+
+        Unlike `find_options` nothing is stored — the results are only shown.
+        """
+        requested = parse_request(query)
+        match_text = requested.text.lower() or query.lower()
+        out: dict[str, list[dict[str, Any]]] = {}
+        for chain, client in clients.items():
+            try:
+                hits = await client.search(requested.text or query)
+            except (CookieExpiredError, FoodstuffsCookieExpiredError):
+                raise
+            except Exception:
+                _LOGGER.exception("Product search failed for %r on %s", query, chain)
+                continue
+            matched = [
+                h for h in hits if name_satisfies(match_text, _item_name(h)) is not None
+            ]
+            pool = rank(matched or hits, chain, requested)
+            out[chain] = [describe(h, chain, requested) for h in pool[:limit]]
+        return out
+
     async def find_options(
         self, phrase: str, clients: dict[str, GroceryClient]
     ) -> dict[str, list[dict[str, Any]]]:

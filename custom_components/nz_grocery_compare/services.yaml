@@ -194,3 +194,50 @@ clear_selection:
       selector:
         select:
           options: [woolworths, paknsave, newworld]
+
+search_products:
+  name: Search products
+  description: >-
+    Search every store for products matching the text, best size match first,
+    with price, price per kg/L/item and a link. Returns the results.
+  fields:
+    query:
+      name: Search
+      required: true
+      example: "middle bacon 800g"
+      selector:
+        text:
+
+add_product:
+  name: Add product to list
+  description: >-
+    Add a specific product to the shopping list, already locked in at that
+    store (and at PAK'nSAVE/New World both, as they share product IDs).
+  fields:
+    chain:
+      name: Store
+      required: true
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]
+    product_id:
+      name: Product ID
+      required: true
+      selector:
+        text:
+    name:
+      name: List name
+      description: How it appears on the list — usually brand, name and size.
+      required: true
+      selector:
+        text:
+    quantity:
+      name: Quantity
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 0.1
+          max: 99
+          step: 0.1
+          mode: box
