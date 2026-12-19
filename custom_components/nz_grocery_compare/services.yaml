@@ -241,3 +241,40 @@ add_product:
           max: 99
           step: 0.1
           mode: box
+
+assign_store:
+  name: Assign item to store
+  description: >-
+    Choose which store's trolley an item goes in when splitting the shop.
+    Leave the store empty to go back to the cheapest store.
+  fields:
+    phrase:
+      name: Phrase
+      required: true
+      selector:
+        text:
+    chain:
+      name: Store
+      required: false
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]
+
+add_to_trolley:
+  name: Add to store trolley
+  description: >-
+    Add the items assigned to one store (or the listed items) to that store's
+    online trolley. Nothing is ordered — you check out on the store's site.
+  fields:
+    chain:
+      name: Store
+      required: true
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]
+    phrases:
+      name: Items
+      description: Optional — only these list items. Defaults to everything assigned to the store.
+      required: false
+      selector:
+        object:

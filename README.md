@@ -63,8 +63,10 @@ Companion app) after installing.
   change quantities, tick items off or remove them, and **Change product** to pick from the shortlist.
   🔒 = you chose this product. ⚠ = unsure match. *≠ size* = no pack near your size.
 - **Specials**: things you buy often that are on special.
-- **Cart**: build the cheapest cart and approve it. Approving only fills your online
-  trolley; you still check out yourself.
+- **Cart**: split the shop. Every item starts at its cheapest store; move items between
+  stores with one tap, see what the split saves over a single shop, then press
+  **Add N to PAK'nSAVE trolley** (and the same for the other store). It only fills each
+  online trolley — you check out on each store's site.
 
 ## Services
 
@@ -75,6 +77,8 @@ Companion app) after installing.
 | `nz_grocery_compare.find_options` | Search every store for an item and return the closest-sized options (returns a response) |
 | `nz_grocery_compare.select_product` | Lock an item to a product at a store (PAK'nSAVE/New World picks carry across) |
 | `nz_grocery_compare.clear_selection` | Unlock an item so it's matched automatically again |
+| `nz_grocery_compare.assign_store` | Send an item to a particular store's trolley (empty = cheapest) |
+| `nz_grocery_compare.add_to_trolley` | Add the items assigned to a store to its online trolley (returns what was added) |
 | `nz_grocery_compare.set_quantity` | How many (or how many kg) to buy |
 | `nz_grocery_compare.build_cheapest_cart` / `build_cart` / `approve_cart` | Stage and approve an online trolley |
 | `nz_grocery_compare.relogin` | Force a fresh supermarket sign-in |

@@ -1,0 +1,54 @@
+"""Splitting the shop: each item to its cheapest store, unless you choose."""
+
+from __future__ import annotations
+
+from custom_components.nz_grocery_compare.coordinator import NzGroceryCoordinator as C
+
+
+class _Stub:
+    quantity_for = C.quantity_for
+    line_total = C.line_total
+    _buyable = C._buyable
+    assigned_store = C.assigned_store
+    split_plan = C.split_plan
+
+    def __init__(self, prices, choice=None):
+        self.data = {"prices": prices}
+        self.active_chains = ["paknsave", "newworld"]
+        self.quantities = {}
+        self.store_choice = choice or {}
+        self.carted = {}
+
+
+def _p(price, **kw):
+    return {"price_nzd": price, "in_stock": True, **kw}
+
+
+PRICES = {
+    "bacon 800g": {"paknsave": _p(11.99), "newworld": _p(13.49)},
+    "vegemite": {"paknsave": _p(5.09), "newworld": _p(4.50)},
+    "drumsticks 1.7kg": {"paknsave": _p(4.89, by_weight=True), "newworld": None},
+}
+
+
+def test_each_item_goes_to_its_cheapest_store() -> None:
+    plan = _Stub(PRICES).split_plan()
+    assert plan["stores"]["paknsave"]["items"] == ["bacon 800g", "drumsticks 1.7kg"]
+    assert plan["stores"]["newworld"]["items"] == ["vegemite"]
+    assert plan["stores"]["paknsave"]["total"] == 11.99 + 8.31
+    assert plan["split_total"] == round(11.99 + 8.31 + 4.50, 2)
+    # New World is missing drumsticks, so PAK'nSAVE is the only full single shop.
+    assert plan["best_single"] == "paknsave"
+    assert plan["saving"] == round((11.99 + 5.09 + 8.31) - plan["split_total"], 2)
+
+
+def test_manual_choice_wins_when_buyable() -> None:
+    stub = _Stub(PRICES, {"vegemite": "paknsave", "drumsticks 1.7kg": "newworld"})
+    assert stub.assigned_store("vegemite") == "paknsave"
+    # Not stocked at New World — falls back to the cheapest store that has it.
+    assert stub.assigned_store("drumsticks 1.7kg") == "paknsave"
+
+
+def test_out_of_stock_is_not_assigned() -> None:
+    prices = {"milk": {"paknsave": _p(3.0, in_stock=False), "newworld": _p(3.5)}}
+    assert _Stub(prices).assigned_store("milk") == "newworld"

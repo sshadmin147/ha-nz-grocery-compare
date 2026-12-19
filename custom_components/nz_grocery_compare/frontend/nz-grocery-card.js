@@ -455,24 +455,77 @@ class NzGroceryCard extends HTMLElement {
   _cart(ids, chains, totals, items) {
     const cart = this._hass.states[ids.cart];
     const pending = cart && cart.state !== "none" ? cart : null;
-    const best = this._best(chains, totals, items);
+    const split = this._attr(ids.list, "split");
+    let html = "";
+
     if (pending) {
       const a = pending.attributes || {};
       const name = CHAIN_INFO[pending.state]?.name || pending.state;
-      const oos = a.out_of_stock || [];
-      return `<div class="cart">
-        <div><b>Cart ready at ${esc(name)}</b> · ${money(a.total_nzd)} · ${a.item_count || 0} items</div>
-        <ul>${(a.items || []).map((i) => `<li>${esc(i.name)} ×${esc(i.quantity)} — ${money(i.price_nzd)}</li>`).join("")}</ul>
-        ${oos.length ? `<div class="note">Out of stock, left off: ${oos.map((i) => esc(i.name)).join(", ")}</div>` : ""}
-        <div class="actions"><button class="btn" data-act="approve">Add to ${esc(name)} trolley</button></div>
-        <div class="note">This only fills your online trolley — you still check out yourself.</div>
+      html += `<div class="cart" style="border-bottom:1px solid var(--divider-color)">
+        <div><b>Cart staged at ${esc(name)}</b> · ${money(a.total_nzd)} · ${a.item_count || 0} items</div>
+        <div class="actions"><button class="btn small" data-act="approve">Add to ${esc(name)} trolley</button></div>
       </div>`;
     }
-    return `<div class="cart">
-      <div>${best ? `Cheapest right now: <b>${CHAIN_INFO[best].name}</b> at ${money(totals[best])}` : "Add items to compare the stores."}</div>
-      <div class="actions"><button class="btn" data-act="build" ${best ? "" : "disabled"}>Build cheapest cart</button></div>
-      <div class="note">You'll get a notification to approve it. Nothing is ordered.</div>
-    </div>`;
+
+    if (!split || !items.length) {
+      return html + `<div class="empty">Add items to the list, then split them across the stores here.</div>`;
+    }
+
+    const byPhrase = Object.fromEntries(items.map((i) => [i.item, i]));
+    const multi = Object.keys(split.stores || {}).length > 1;
+    let summary = `Split shop total <b>${money(split.split_total)}</b>`;
+    if (split.best_single && typeof split.saving === "number") {
+      summary += split.saving > 0.005
+        ? ` — saves <b style="color:var(--success-color,#43a047)">${money(split.saving)}</b> vs everything at ${CHAIN_INFO[split.best_single].name} (${money(split.best_single_total)})`
+        : ` — no saving over one shop at ${CHAIN_INFO[split.best_single].name}`;
+    }
+    html += `<div class="cart"><div>${summary}</div>
+      <div class="note">Each item starts at its cheapest store. Move items with the store buttons, then fill each trolley. Nothing is ordered — you check out on each store's site.</div></div>`;
+
+    for (const c of chains) {
+      const group = split.stores?.[c];
+      if (!group) continue;
+      const info = CHAIN_INFO[c];
+      const carted = new Set(split.carted?.[c] || []);
+      const todo = group.items.filter((p) => !carted.has(p));
+      const rows = group.items.map((p) => {
+        const it = byPhrase[p] || { item: p, stores: {} };
+        const s = it.stores?.[c] || {};
+        const moves = chains.filter((o) => o !== c && it.stores?.[o]?.found && it.stores[o].in_stock !== false)
+          .map((o) => `<button class="btn ghost small" data-act="assign" data-phrase="${esc(p)}" data-chain="${o}">→ ${CHAIN_INFO[o].short} ${money(it.stores[o].line_total)}</button>`).join("");
+        const reset = it.assigned_by_you
+          ? `<button class="btn ghost small" data-act="assign" data-phrase="${esc(p)}" data-chain="">↺ cheapest</button>` : "";
+        return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
+          <div><div class="pname">${carted.has(p) ? "✓ " : ""}${esc(it.search_text || p)}${it.requested_size ? ` <span class="req">${esc(it.requested_size)}</span>` : ""}</div>
+            <div class="meta">${esc(s.name || "")}</div>
+            ${moves || reset ? `<div class="actions" style="margin-top:4px">${moves}${reset}</div>` : ""}</div>
+          <div class="price">${money(s.line_total)}</div>
+        </div>`;
+      }).join("");
+      html += `<div class="item">
+        <div class="item-head">
+          <span class="badge" style="background:${info.color};color:${info.ink}">${info.short}</span>
+          <div class="item-name">${info.name} · ${group.items.length} item${group.items.length === 1 ? "" : "s"}</div>
+          <div class="price" style="font-weight:600">${money(group.total)}</div>
+        </div>
+        ${rows}
+        <div class="actions">
+          ${todo.length
+            ? `<button class="btn" data-act="trolley" data-chain="${c}" ${this._busy ? "disabled" : ""}>Add ${todo.length} to ${info.name} trolley</button>`
+            : `<span class="note">✓ All in your ${info.name} trolley</span>
+               <button class="btn ghost small" data-act="trolley" data-chain="${c}" data-again="1">Add again</button>`}
+        </div>
+      </div>`;
+    }
+
+    if (split.unassigned?.length) {
+      html += `<div class="item"><div class="item-name">Not available anywhere</div>
+        <div class="note">${split.unassigned.map((p) => esc(byPhrase[p]?.search_text || p)).join(", ")}</div></div>`;
+    }
+    if (!multi) {
+      html += `<div class="cart"><div class="note">Everything is cheapest at one store right now.</div></div>`;
+    }
+    return html;
   }
 
   // ------------------------------------------------------------- actions
@@ -557,6 +610,34 @@ class NzGroceryCard extends HTMLElement {
         case "build":
           await h.callService(DOMAIN, "build_cheapest_cart", {});
           break;
+        case "assign":
+          await h.callService(DOMAIN, "assign_store", { phrase: d.phrase, chain: d.chain || null });
+          break;
+        case "trolley": {
+          const split = this._attr(this._ids().list, "split");
+          const carted = new Set(split?.carted?.[d.chain] || []);
+          const all = split?.stores?.[d.chain]?.items || [];
+          const phrases = d.again ? all : all.filter((p) => !carted.has(p));
+          if (!phrases.length) return;
+          this._busy = true;
+          this._render();
+          try {
+            const res = await h.callWS({
+              type: "call_service", domain: DOMAIN, service: "add_to_trolley",
+              service_data: { chain: d.chain, phrases }, return_response: true,
+            });
+            const r = res?.response || {};
+            const parts = [`${(r.added || []).length} added to ${CHAIN_INFO[d.chain].name}`];
+            if ((r.skipped || []).length) parts.push(`${r.skipped.length} out of stock`);
+            if ((r.errors || []).length) parts.push(`${r.errors.length} failed`);
+            this._toast(parts.join(" · "));
+          } finally {
+            this._busy = false;
+            this._sig = "";
+            this._render();
+          }
+          return;
+        }
         case "approve":
           await h.callService(DOMAIN, "approve_cart", {});
           break;
@@ -567,6 +648,12 @@ class NzGroceryCard extends HTMLElement {
         detail: { message: `Grocery Compare: ${err.message || err}` }, bubbles: true, composed: true,
       }));
     }
+  }
+
+  _toast(message) {
+    this.dispatchEvent(new CustomEvent("hass-notification", {
+      detail: { message }, bubbles: true, composed: true,
+    }));
   }
 
   async _find(text) {

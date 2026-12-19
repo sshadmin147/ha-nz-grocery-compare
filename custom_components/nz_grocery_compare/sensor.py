@@ -130,6 +130,8 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
                 "quantity": self.coordinator.quantity_for(phrase),
                 "stores": {},
                 "options": shortlists.get(phrase, {}),
+                "assigned": self.coordinator.assigned_store(phrase),
+                "assigned_by_you": phrase in self.coordinator.store_choice,
             }
             for chain in self.coordinator.active_chains or ALL_CHAINS:
                 entry = per_chain.get(chain)
@@ -148,6 +150,7 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
             "items": items,
             "chains": self.coordinator.active_chains,
             "totals": data.get("basket_totals", {}),
+            "split": self.coordinator.split_plan(),
             "primary_chain": data.get("primary_chain"),
             # Chains that dropped out of this update. The card uses this to
             # say so plainly instead of showing a silently empty row.

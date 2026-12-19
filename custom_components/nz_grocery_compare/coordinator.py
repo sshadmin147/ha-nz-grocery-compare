@@ -109,6 +109,15 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._qty_loaded = False
 
+        # Which store each item goes in when splitting the shop. Only manual
+        # overrides are stored; everything else goes to its cheapest store.
+        self.store_choice: dict[str, str] = {}
+        self._choice_store: Store[dict[str, str]] = Store(
+            hass, 1, f"{DOMAIN}.store_choice.{entry.entry_id}"
+        )
+        # {chain: {phrase: iso time}} — what this session put in each trolley.
+        self.carted: dict[str, dict[str, str]] = {}
+
         # Re-login throttle: one lock + one cooldown deadline per chain.
         self._login_locks: dict[str, asyncio.Lock] = {}
         self._login_cooldown_until: dict[str, float] = {}
@@ -484,6 +493,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if not self._qty_loaded:
             self.quantities = await self._qty_store.async_load() or {}
+            self.store_choice = await self._choice_store.async_load() or {}
             self._qty_loaded = True
 
         # Every chain gets a fresh go each tick — yesterday's failure must not
@@ -556,6 +566,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
         await self._prune_quantities(set(resolved))
+        await self._prune_store_choice(set(resolved))
         self.resolver.prune_shortlists(set(resolved))
         basket_totals = self._compute_basket_totals(prices)
         specials_alerts = await self._fetch_specials_alerts()
@@ -823,6 +834,93 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if cost is not None:
                     totals[chain] = round(totals.get(chain, 0.0) + cost, 2)
         return totals
+
+    # ------------------------------------------------------------------
+    # Splitting the shop across stores
+    # ------------------------------------------------------------------
+
+    def _buyable(self, phrase: str, chain: str) -> float | None:
+        """Line total at `chain` if the item can go in that trolley, else None."""
+        item = ((self.data or {}).get("prices", {}).get(phrase) or {}).get(chain)
+        if not item or item.get("in_stock") is False:
+            return None
+        return self.line_total(phrase, item)
+
+    def assigned_store(self, phrase: str) -> str | None:
+        """The store this item goes in: your pick if it's buyable there,
+        otherwise the cheapest store that has it."""
+        choice = self.store_choice.get(phrase)
+        if choice and self._buyable(phrase, choice) is not None:
+            return choice
+        options = {
+            c: cost
+            for c in self.active_chains
+            if (cost := self._buyable(phrase, c)) is not None
+        }
+        return min(options, key=options.get) if options else None
+
+    def split_plan(self) -> dict[str, Any]:
+        """Per-store groups for a split shop, and what it saves."""
+        prices = (self.data or {}).get("prices", {})
+        stores: dict[str, dict[str, Any]] = {}
+        unassigned: list[str] = []
+        for phrase in prices:
+            chain = self.assigned_store(phrase)
+            if chain is None:
+                unassigned.append(phrase)
+                continue
+            group = stores.setdefault(chain, {"items": [], "total": 0.0})
+            group["items"].append(phrase)
+            group["total"] = round(group["total"] + (self._buyable(phrase, chain) or 0), 2)
+        split_total = round(sum(g["total"] for g in stores.values()), 2)
+        # Cheapest single store that has every item, for comparison.
+        single: dict[str, float] = {}
+        for chain in self.active_chains:
+            costs = [self._buyable(p, chain) for p in prices]
+            if prices and all(c is not None for c in costs):
+                single[chain] = round(sum(costs), 2)  # type: ignore[arg-type]
+        best_single = min(single, key=single.get) if single else None
+        return {
+            "stores": stores,
+            "unassigned": unassigned,
+            "split_total": split_total,
+            "best_single": best_single,
+            "best_single_total": single.get(best_single) if best_single else None,
+            "saving": (
+                round(single[best_single] - split_total, 2) if best_single else None
+            ),
+            "carted": {c: list(p) for c, p in self.carted.items()},
+        }
+
+    async def async_assign_store(self, phrase: str, chain: str | None) -> None:
+        """Send an item to a particular store's trolley (None = cheapest)."""
+        if chain:
+            self.store_choice[phrase] = chain
+        else:
+            self.store_choice.pop(phrase, None)
+        await self._choice_store.async_save(self.store_choice)
+        if self.data:
+            self.async_set_updated_data(dict(self.data))
+
+    def mark_carted(self, chain: str, phrases: list[str]) -> None:
+        from homeassistant.util import dt as dt_util
+
+        stamp = dt_util.now().isoformat()
+        bucket = self.carted.setdefault(chain, {})
+        for phrase in phrases:
+            bucket[phrase] = stamp
+        if self.data:
+            self.async_set_updated_data(dict(self.data))
+
+    async def _prune_store_choice(self, live_phrases: set[str]) -> None:
+        stale = set(self.store_choice) - live_phrases
+        for phrase in stale:
+            del self.store_choice[phrase]
+        if stale:
+            await self._choice_store.async_save(self.store_choice)
+        for bucket in self.carted.values():
+            for phrase in set(bucket) - live_phrases:
+                del bucket[phrase]
 
     # ------------------------------------------------------------------
     # Product picker

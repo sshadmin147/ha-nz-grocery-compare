@@ -10,7 +10,7 @@ import voluptuous as vol
 from homeassistant.components.hassio import AddonError
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -85,6 +85,20 @@ _CLEAR_SELECTION_SCHEMA = vol.Schema(
 )
 
 _FIND_OPTIONS_SCHEMA = vol.Schema({vol.Required("phrase"): str})
+
+_ASSIGN_STORE_SCHEMA = vol.Schema(
+    {
+        vol.Required("phrase"): str,
+        vol.Optional("chain"): vol.Any(None, vol.In(ALL_CHAINS)),
+    }
+)
+
+_ADD_TO_TROLLEY_SCHEMA = vol.Schema(
+    {
+        vol.Required("chain"): vol.In(ALL_CHAINS),
+        vol.Optional("phrases"): [str],
+    }
+)
 
 _SEARCH_PRODUCTS_SCHEMA = vol.Schema({vol.Required("query"): vol.All(str, vol.Length(min=2))})
 
@@ -466,6 +480,53 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         )
         return {"item": item}
 
+    async def handle_assign_store(call: ServiceCall) -> None:
+        await coordinator.async_assign_store(call.data["phrase"], call.data.get("chain"))
+
+    async def handle_add_to_trolley(call: ServiceCall) -> dict:
+        """Put the items assigned to one store into that store's online trolley.
+
+        No approval step: you pressed the button for exactly these items. It
+        only fills the trolley — checking out is still done on the store's site.
+        """
+        chain = call.data["chain"]
+        data = coordinator.data or {}
+        plan = coordinator.split_plan()
+        phrases = call.data.get("phrases") or plan["stores"].get(chain, {}).get("items", [])
+        resolved = {
+            p: {chain: r}
+            for p in phrases
+            if (r := (data.get("resolved", {}).get(p) or {}).get(chain))
+        }
+        if not resolved:
+            return {"chain": chain, "added": [], "skipped": [], "errors": []}
+
+        async def _build() -> dict:
+            return await builder.build_cart(
+                chain, resolved, coordinator.woolworths, coordinator.foodstuffs,
+                prices=data.get("prices"), quantities=coordinator.quantities,
+            )
+
+        try:
+            result = await _build()
+        except (FoodstuffsCookieExpiredError, CookieExpiredError) as err:
+            if not await coordinator._retry_after_relogin(chain, err):
+                raise HomeAssistantError(f"Couldn't sign in to {chain} to fill the trolley")
+            result = await _build()
+        coordinator.mark_carted(chain, [a["phrase"] for a in result["added"]])
+        _LOGGER.info(
+            "Trolley on %s: added=%d skipped=%d errors=%d",
+            chain, len(result["added"]), len(result["skipped"]), len(result["errors"]),
+        )
+        return result
+
+    hass.services.async_register(
+        DOMAIN, "assign_store", handle_assign_store, schema=_ASSIGN_STORE_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN, "add_to_trolley", handle_add_to_trolley,
+        schema=_ADD_TO_TROLLEY_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, "search_products", handle_search_products,
         schema=_SEARCH_PRODUCTS_SCHEMA, supports_response=SupportsResponse.ONLY,
@@ -515,7 +576,7 @@ async def async_unload_entry(
         "rebuild_map", "approve_resolution", "pin_alias", "build_cheapest_cart",
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
-        "search_products", "add_product",
+        "search_products", "add_product", "assign_store", "add_to_trolley",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
