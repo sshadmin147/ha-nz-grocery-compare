@@ -1,0 +1,25 @@
+{
+  "domain": "nz_grocery_compare",
+  "name": "NZ Grocery Compare",
+  "version": "2.0.0",
+  "documentation": "https://github.com/sshadmin147/ha-nz-grocery-compare",
+  "issue_tracker": "https://github.com/sshadmin147/ha-nz-grocery-compare/issues",
+  "codeowners": [
+    "@sshadmin147"
+  ],
+  "iot_class": "cloud_polling",
+  "config_flow": true,
+  "integration_type": "service",
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "after_dependencies": [
+    "hassio"
+  ],
+  "requirements": [
+    "httpx>=0.27",
+    "rapidfuzz>=3.0",
+    "model2vec>=0.6"
+  ]
+}

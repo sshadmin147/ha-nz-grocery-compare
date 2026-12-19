@@ -1,0 +1,1346 @@
+[
+ {
+  "id": "9584",
+  "name": "Alexandra Woolworths",
+  "address": "106 Centennial Avenue, Alexandra",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9518",
+  "name": "Amberley Woolworths",
+  "address": "Brakensfield Retail Centre, 129 Carters Road, Amberley",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9442",
+  "name": "Andersons Bay Woolworths",
+  "address": "560 Andersons Bay Road, Dunedin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9546",
+  "name": "Aotea Woolworths",
+  "address": "3A Whitford Brown Ave, Papakowhai, Porirua",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9115",
+  "name": "Ashburton South Woolworths",
+  "address": "2 South St, Ashburton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9181",
+  "name": "Ashburton Woolworths",
+  "address": "Cnr East & Peter Streets, Ashburton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9428",
+  "name": "Auckland Airport Woolworths",
+  "address": "Cnr Georgebolt Memorial & Cnr John Goulter Dr, Mangere",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9094",
+  "name": "Auckland City Woolworths",
+  "address": "76 Quay Street, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9478",
+  "name": "Avonhead Woolworths",
+  "address": "Cnr Withells Road & Merrin St, Avonhead",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9069",
+  "name": "Awapuni Woolworths",
+  "address": "520 Pioneer Highway, Palmerston North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9459",
+  "name": "Balclutha Woolworths",
+  "address": "8 - 12 Clyde Street, Balclutha",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9415",
+  "name": "Bayfair Woolworths",
+  "address": "Bayfair Shopping Centre, 1 - 19 Givern Rd, Mt Maunganui, Tauranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9177",
+  "name": "Beachlands Woolworths",
+  "address": "129 Beachlands Rd, Beachlands",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9554",
+  "name": "Belfast Woolworths",
+  "address": "755 Main North Road, Belfast, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9143",
+  "name": "Bethlehem Woolworths",
+  "address": "19 Bethlehem Road, Tauranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9145",
+  "name": "Birkenhead Woolworths",
+  "address": "Cnr Highbury Pass & Birkenhead Ave, Birkenhead",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9160",
+  "name": "Blenheim Woolworths",
+  "address": "51 Arthur Street, Blenheim",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9141",
+  "name": "Botany Downs Woolworths",
+  "address": "Cnr Te Irirangi & Ti Rakau Drives, Botany Downs",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9033",
+  "name": "Bridge Street Woolworths",
+  "address": "Cnr Bridge & Anglesea Street, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9224",
+  "name": "Browns Bay Woolworths",
+  "address": "Cnr Anzac & Clyde Rds, Browns Bay",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9050",
+  "name": "Bureta Park Woolworths",
+  "address": "44 - 50 Bureta Rd, Otumoetai, Tauranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9066",
+  "name": "Cable Car Lane Woolworths",
+  "address": "280 - 284 LAMBTON QUAY, Wellington",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9153",
+  "name": "Cambridge Woolworths",
+  "address": "Cnr Queen & Empire Streets, Cambridge",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9130",
+  "name": "Carlyle Woolworths",
+  "address": "33 Carlyle Street, Napier",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9221",
+  "name": "Chartwell Woolworths",
+  "address": "Chartwell Mall, Lyndon Court, Chartwell, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9090",
+  "name": "Christchurch Airport Woolworths",
+  "address": "530 - 546A Memorial Avenue, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9176",
+  "name": "Church Corner Woolworths",
+  "address": "Cnr Riccarton Road & Hansons Lane, Riccarton, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9473",
+  "name": "Claudelands Woolworths",
+  "address": "160 Peachgrove Road, Hamilton East",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9031",
+  "name": "Crofton Downs Woolworths",
+  "address": "124 Churchill Drive, Crofton Downs",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9032",
+  "name": "Dargaville Woolworths",
+  "address": "Dargaville Plaza, Victoria St, Dargaville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9432",
+  "name": "Dinsdale Woolworths",
+  "address": "47 Whatawhata Road, Dinsdale, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9190",
+  "name": "Dunedin Central Woolworths",
+  "address": "309 Cumberland Street, Dunedin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9524",
+  "name": "Dunedin South Woolworths",
+  "address": "323 Andersons Bay Road, Dunedin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "3873690",
+  "name": "EXPRESS PU Spotswood",
+  "address": "Cnr Manadon St & South Rd, Spotswood",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9178",
+  "name": "Eastgate Woolworths",
+  "address": "6 Buckleys Rd, Linwood, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9173",
+  "name": "Fairy Springs Woolworths",
+  "address": "54 Fairy Springs Road, Rotorua",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9501",
+  "name": "Feilding Woolworths",
+  "address": "Cnr Kimbolton & Welds Streets, Feilding",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9292",
+  "name": "Ferrymead Woolworths",
+  "address": "999 Ferry Rd, Ferrymead, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9702",
+  "name": "Flaxmere Woolworths",
+  "address": "4 Swansea Road, Flaxmere",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9113",
+  "name": "Fraser Cove Woolworths",
+  "address": "Fraser Cover Shopping Centre, 229 - 233 Fraser St, Tauranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9238",
+  "name": "Gisborne Woolworths",
+  "address": "109-115 Carnarvon St, Gisborne",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9163",
+  "name": "Glenfield Woolworths",
+  "address": "Glenfield Mall, Bentley Ave, Glenfield",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9092",
+  "name": "Gore Woolworths",
+  "address": "24 Medway Street, Gore",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9128",
+  "name": "Greenlane Woolworths",
+  "address": "326 Great South Road, Greenlane, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9171",
+  "name": "Greville Road Woolworths",
+  "address": "65 Greville Road, Pinehill",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9068",
+  "name": "Grey Lynn Woolworths",
+  "address": "271 Richmond Rd, Grey Lynn, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9469",
+  "name": "Greymouth Woolworths",
+  "address": "174 Mawhera Quay, Greymouth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9736",
+  "name": "Halswell Woolworths (Opening soon)",
+  "address": "5 Timberyard Drive, Hallswell",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9192",
+  "name": "Hamilton Woolworths",
+  "address": "Cnr Anglesea & Liverpool Streets, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9433",
+  "name": "Hastings Woolworths",
+  "address": "301 Queen Street West, Hastings",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9431",
+  "name": "Hawera Woolworths",
+  "address": "39 Nelson St, Hawera",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9534",
+  "name": "Helensville Woolworths",
+  "address": "43 Commercial Road, Helensville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9194",
+  "name": "Henderson Woolworths",
+  "address": "West City Shopping Centre, 7 Catherine Street, Henderson",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9142",
+  "name": "Highland Park Woolworths",
+  "address": "507 Pakuranga Road, Highland Park",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9551",
+  "name": "Hobsonville Woolworths",
+  "address": "124 Hobsonville Road, Hobsonville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9121",
+  "name": "Hornby Woolworths",
+  "address": "17 Chappie Place, Hornby, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9243",
+  "name": "Howick Woolworths",
+  "address": "35 Cook St, Howick",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9164",
+  "name": "Huntly Woolworths",
+  "address": "16 - 18 Tumate Mahuta Drive, Huntly",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9191",
+  "name": "Invercargill Woolworths",
+  "address": "172 Tay Street, Invercargill",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9158",
+  "name": "Johnsonville Mall Woolworths",
+  "address": "Moorefield Road, Johnsonville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9547",
+  "name": "Johnsonville Woolworths",
+  "address": "71 Johnsonville Road, Johnsonville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9175",
+  "name": "Kaiapoi Woolworths",
+  "address": "87-97 Hilton Street, Kaiapoi",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2479718",
+  "name": "Kaihu War Memorial Hall",
+  "address": "43 Kaihu Wood Road, Kaihu",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2479713",
+  "name": "Kaikohe Trade",
+  "address": "37 Station Road, Kaikohe",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9530",
+  "name": "Karori Woolworths",
+  "address": "Karori Shopping Centre, Karori Road, Karori",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9453",
+  "name": "Katikati Woolworths",
+  "address": "123 - 131 Main Road, Katikati",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9146",
+  "name": "Kelston Woolworths",
+  "address": "Cnr Great North & West Coast Road, Glen Eden",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9424",
+  "name": "Kelvin Grove Woolworths",
+  "address": "7 Fernlea Ave, Kelvin Grove, Palmerston North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9502",
+  "name": "Kerikeri Woolworths",
+  "address": "Cnr Kerikeri & Butler Rds, Kerikeri",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9474",
+  "name": "Kilbirnie Woolworths",
+  "address": "47 Bay Road, Kilbirnie",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9102",
+  "name": "Levin Woolworths",
+  "address": "Cnr Bristol & Stanley Sts, Levin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9038",
+  "name": "Lincoln Road Woolworths",
+  "address": "185-187 Universal Drive, Henderson",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9156",
+  "name": "Lower Hutt Woolworths",
+  "address": "261 High Street, Lower Hutt",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9140",
+  "name": "Lynfield Woolworths",
+  "address": "570 Hillsborough Road, Lynfield",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9149",
+  "name": "Lynnmall Woolworths",
+  "address": "Lynnmall Shopping Centre, Great North Road, New Lynn",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9185",
+  "name": "Mailer St Woolworths",
+  "address": "43 Mailer Street, Dunedin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9248",
+  "name": "Mairangi Bay Woolworths",
+  "address": "3 Ramsgate Terrace, Mairangi Bay",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2119357",
+  "name": "Makahu Hall",
+  "address": "835 Mangaehu Road, Makahu",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9486",
+  "name": "Mangere East Woolworths",
+  "address": "359 Massey Rd, Mangere",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9096",
+  "name": "Manukau City Mall Woolworths",
+  "address": "Shop 99 Manukau City Centre, Cnr Great South & Wiri Station Rds, Manukau",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9161",
+  "name": "Manukau Woolworths",
+  "address": "652 Great South Road, Manukau",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9400",
+  "name": "Manurewa Woolworths",
+  "address": "227 Browns Road, Manurewa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9098",
+  "name": "Masterton Woolworths",
+  "address": "Cnr Workshop & Queen Sts, Masterton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9120",
+  "name": "Matamata Woolworths",
+  "address": "Cnr Arawa & Gouk Sts, Matamata",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9444",
+  "name": "Meadowbank Woolworths",
+  "address": "35-47 St Johns Road, Meadowbank",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9458",
+  "name": "Meadowlands Woolworths",
+  "address": "Cnr Meadowlands Drive & Whitford Road, Howick",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9437",
+  "name": "Metro Albert Street Woolworths",
+  "address": "AMP Centre, Ground Floor, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9283",
+  "name": "Metro Auckland Victoria Street West",
+  "address": "19-25 Victoria Street, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9435",
+  "name": "Metro Halsey Street",
+  "address": "104 Pakenham Street West, Auckland Central 1010, Auckland Central",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9249",
+  "name": "Metro Herne Bay",
+  "address": "1 Kelmarna Avenue, Herne Bay",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9198",
+  "name": "Milford Woolworths",
+  "address": "Milford Shopping Centre, Milford Rd, Milford",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9169",
+  "name": "Moorhouse Ave Woolworths",
+  "address": "347 Moorhouse Ave, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9114",
+  "name": "Morrinsville Woolworths",
+  "address": "66 Studholme Street, Morrinsville",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9118",
+  "name": "Mosgiel Woolworths",
+  "address": "55 Gordon Rd, Mosgiel, Dunedin",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9495",
+  "name": "Motueka Woolworths",
+  "address": "108 High Street, Motueka",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9235",
+  "name": "Mount Eden Woolworths",
+  "address": "Cnr Valley & Dominion Roads, Mt Eden, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9034",
+  "name": "Mount Roskill Woolworths",
+  "address": "112 Stoddard Road, Mt Roskill, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9193",
+  "name": "Mount Wellington Woolworths",
+  "address": "Cnr Penrose Rd & Mt Wellington Hway, Mt Wellington",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9136",
+  "name": "Napier Woolworths",
+  "address": "Cnr Munroe & Dickens Streets, Napier",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9290",
+  "name": "Nelson Junction Woolworths",
+  "address": "33 Cadillac Way, Nelson",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9159",
+  "name": "Nelson Woolworths",
+  "address": "35 St Vincent Street, Nelson",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9485",
+  "name": "New Brighton Woolworths",
+  "address": "12 Hawke Street, New Brighton, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9528",
+  "name": "New Plymouth Central Woolworths",
+  "address": "174 Courtenay Street, New Plymouth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9405",
+  "name": "Newmarket Woolworths",
+  "address": "Level 3, Westfield Newmarket, 277 Broadway, Newmarket",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9508",
+  "name": "Newtown Woolworths",
+  "address": "3 John Street, Mount Cook",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9477",
+  "name": "Northcote Woolworths",
+  "address": "Pearn Crescent, Northcote",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9174",
+  "name": "Northlands Woolworths",
+  "address": "Cnr Main North Rd & Sawyers Arms Rd, Papanui, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9064",
+  "name": "Northwest Woolworths",
+  "address": "7 Fred Taylor Drive, Northwest Town Centre, Westgate, Massey",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9182",
+  "name": "Oamaru Woolworths",
+  "address": "108-116 Thames St, Oamaru",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9091",
+  "name": "Onehunga Woolworths",
+  "address": "Cnr Church St & Selwyn St, Onehunga, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9061",
+  "name": "Orewa Woolworths",
+  "address": "Moenui Avenue, Orewa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9430",
+  "name": "Otorohanga Woolworths",
+  "address": "119-123 Maniapoto St, Ototohanga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9011",
+  "name": "Paeroa Woolworths",
+  "address": "27 Belmont Road, Paeroa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9204",
+  "name": "Pakuranga Woolworths",
+  "address": "Pakuranga Town Centre, Pakuranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9465",
+  "name": "Palmerston North Broadway Woolworths",
+  "address": "Cnr Albert & Main St, Palmerston North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9155",
+  "name": "Palmerston North Woolworths",
+  "address": "Cnr Ferguson & Ashley Streets, Palmerston North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9144",
+  "name": "Papakura Woolworths",
+  "address": "2 Averill Street, Papakura",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9472",
+  "name": "Papamoa Woolworths",
+  "address": "Papamoa Shopping Centre, Domain Rd, Royal Palm Beach, Papamoa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2315277",
+  "name": "Paparoa Hall",
+  "address": "2056 Paparoa Valley Road, Paparoa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9106",
+  "name": "Papatoetoe Woolworths",
+  "address": "Hunters Plaza, 217 Great South Rd, Papatoetoe",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9460",
+  "name": "Paraparaumu Woolworths",
+  "address": "Coastlands Shopping Centre, Paraparaumu",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9535",
+  "name": "Petone Woolworths",
+  "address": "45 Jackson Street, Petone",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9233",
+  "name": "Pokeno Woolworths",
+  "address": "58 Great South Road, Pokeno",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9057",
+  "name": "Ponsonby Woolworths",
+  "address": "4 Williamson Ave, Ponsonby",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9154",
+  "name": "Porirua Woolworths",
+  "address": "Cnr Parumoana St & Lyttleton Avenue, Porirua",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9123",
+  "name": "Pt Chevalier Woolworths",
+  "address": "13 Pt Chevalier Road, Point Chevalier, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9107",
+  "name": "Pukekohe South Woolworths",
+  "address": "186-192 Manukau Rd, Pukekohe",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9199",
+  "name": "Pukekohe Woolworths",
+  "address": "Cnr Tobin & Seddon Sts, Pukekohe",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9095",
+  "name": "Putaruru Woolworths",
+  "address": "Tirau Street, Putaruru",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9489",
+  "name": "Queensgate Woolworths",
+  "address": "Queensgate Shopping Centre, 35 Bloomfield Terrace, Lower Hutt",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9058",
+  "name": "Queenstown Woolworths",
+  "address": "30 Grant Rd, Frankton, Queenstown",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9284",
+  "name": "Rangiora East Woolworths",
+  "address": "40-54 Ivory Street, Rangiora, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9119",
+  "name": "Rangitikei St Woolworths",
+  "address": "Cnr Rangitikei & Featherston St, Palmerston North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2479711",
+  "name": "Rays Rest Camp Reserve",
+  "address": "562 East Coast Rd, Kaiaua",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9212",
+  "name": "Redwoodtown Woolworths",
+  "address": "Cnr Weld St & Alabama Rd, Blenheim",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9048",
+  "name": "Regent Woolworths",
+  "address": "11 Kamo Road, Regent, Whangarei",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9040",
+  "name": "Richmond Woolworths",
+  "address": "144 Salisbury Rd, Richmond",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9131",
+  "name": "Rolleston Woolworths",
+  "address": "Cnr Mccauley St & Rolleston Dr, Rolleston, Christchurch",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9014",
+  "name": "Roselands Mall Woolworths",
+  "address": "90-96 Great South Road, Papakura",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9189",
+  "name": "Rotorua Woolworths",
+  "address": "246 Fenton Street, Rotorua",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9037",
+  "name": "Rototuna Woolworths",
+  "address": "3 Fergy Place, Rototuna North",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9504",
+  "name": "Silverdale Woolworths",
+  "address": "40 Hibiscus Coast Highway, Silverdale",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9425",
+  "name": "Spotswood Woolworths",
+  "address": "Cnr Manadon St & South Rd, New Plymouth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9578",
+  "name": "Springlands Woolworths",
+  "address": "133 Middle Renwick Road, Blenheim",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9103",
+  "name": "St James Woolworths",
+  "address": "Cnr Hukunui & Thomas Rds, Rototuna, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9521",
+  "name": "St Johns Woolworths",
+  "address": "130-140 Felton Mathew Avenue, St Johns",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9216",
+  "name": "St Lukes Woolworths",
+  "address": "Saint Lukes Shopping Centre, Cnr St Lukes Rd & Morningside Dr, Mt Albert, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9168",
+  "name": "Stoke Woolworths",
+  "address": "Cnr Putaitai Street & Main Road, Stoke",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9062",
+  "name": "Stratford Woolworths",
+  "address": "21A - 27 Broadway, Stratford",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9197",
+  "name": "Sunnynook Woolworths",
+  "address": "Cnr Sycamore Dr & Sunnynook Rd, Sunnynook",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9202",
+  "name": "Takanini Woolworths",
+  "address": "228 Great South Road, Takanini",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9237",
+  "name": "Takapuna Woolworths",
+  "address": "Barry's Point Road, Takapuna",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9293",
+  "name": "Taupo Central Woolworths",
+  "address": "Cnr of Spa Rd and Tongariro St, Taupo",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9414",
+  "name": "Taupo South Woolworths",
+  "address": "16 Kokomea Village Drive, Taupo",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9162",
+  "name": "Tauranga Woolworths",
+  "address": "618 Cameron Road, Tauranga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9475",
+  "name": "Tawa Woolworths",
+  "address": "5 William Earp Place, Tawa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9452",
+  "name": "Te Aroha Woolworths",
+  "address": "85 Whitaker Street, Te Aroha",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9206",
+  "name": "Te Atatu South Woolworths",
+  "address": "Cnr Edmonton & Te Atatu Roads, Te Atatu South",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9449",
+  "name": "Te Awamutu Woolworths",
+  "address": "180 Sloane Street, Te Awamutu",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9448",
+  "name": "Te Puke Woolworths",
+  "address": "Cnr Queen & Boucher St, Te Puke",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9282",
+  "name": "Te Rapa Woolworths",
+  "address": "8 Eagle Way, Te Rapa, Hamilton",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9100",
+  "name": "The Palms Woolworths",
+  "address": "The Palms Plaza, Marshland Road, Shirley",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9133",
+  "name": "The Valley Woolworths",
+  "address": "The Valley Mega Centre, 1 Vickers Road, Waiwhakaiho, New Plymouth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "2325409",
+  "name": "The Well Cafe",
+  "address": "23 Freyberg Street, Ruawai",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9529",
+  "name": "Three Kings Woolworths",
+  "address": "532 Mt Albert Road, Three Kings, Auckland",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9124",
+  "name": "Tikipunga Woolworths",
+  "address": "Cnr Paramount Parade & Wanaka St, Tikipunga, Whangarei",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9213",
+  "name": "Timaru North Woolworths",
+  "address": "The Showgrounds, 233 Evans Street, Timaru",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9183",
+  "name": "Timaru Woolworths",
+  "address": "9 Browne Street, Timaru",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9541",
+  "name": "Tokoroa Woolworths",
+  "address": "12 - 20 O'Sullivan Dr, Tokoroa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9427",
+  "name": "Trafalgar Park Woolworths",
+  "address": "Cnr Paru paru Rd & Halifax St, Nelson",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9157",
+  "name": "Upper Hutt Woolworths",
+  "address": "13-19 Queen Street, Upper Hutt",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9129",
+  "name": "Victoria Ave Woolworths",
+  "address": "433 Victoria Ave, Wanganui",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9063",
+  "name": "Vogeltown Woolworths",
+  "address": "30 Hori Street, Vogeltown, New Plymouth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9464",
+  "name": "Waiata Shores Woolworths",
+  "address": "2 Periko Way, Takanini",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9030",
+  "name": "Waiheke Island Woolworths",
+  "address": "13 - 19 Belgium St, Waiheke Island, Ostend",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9522",
+  "name": "Waikanae Woolworths",
+  "address": "Ngaio Road, Waikanae",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9429",
+  "name": "Waikiwi Woolworths",
+  "address": "Cnr North Road & Durham Street, Waikiwi, Invercargill",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9077",
+  "name": "Waimakariri Junction Woolworths",
+  "address": "6 Hakarau Road, Kaiapoi, Waimakariri",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9065",
+  "name": "Wainuiomata Woolworths",
+  "address": "9 Te Ara Raukura, Wainuiomata, Lower Hutt 5014, Lower Hutt",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9463",
+  "name": "Waipukurau Woolworths",
+  "address": "Rautaniwha St, Waipukurau",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9013",
+  "name": "Waitangi Woolworths",
+  "address": "9 Puketona Road, Paihia",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9533",
+  "name": "Warkworth Woolworths",
+  "address": "20 - 26 Neville Street, Warkworth",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9147",
+  "name": "Westgate Woolworths",
+  "address": "Westgate Shopping Centre, Cnr Westgate & Fern Hill Drive, Massey",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9170",
+  "name": "Whakatane Woolworths",
+  "address": "105-125 Commerce St, Whakatane",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "1346623",
+  "name": "Whangamomona Hall",
+  "address": "6013 Ohura Road, Whangamomona",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9151",
+  "name": "Whanganui Woolworths",
+  "address": "Trafalgar Sqr, Cnr Taupo Quay & Wilson Street, Whanganui",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9242",
+  "name": "Whangaparaoa Woolworths",
+  "address": "Cnr Whangaparaoa & Wade Drive, Whangaparaoa",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9195",
+  "name": "Whangarei Woolworths",
+  "address": "Whangarei Retail Centre, Okara Drive, Whangarei",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "4251868",
+  "name": "Whangaruru",
+  "address": "2355 Russell Road, Ōakura",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "4472132",
+  "name": "Whangaruru – Ngāiotonga Marae",
+  "address": "1561 Rawhiti Road, Whangaruru",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9049",
+  "name": "Whitianga Woolworths",
+  "address": "24 Joan Gaskell Drive, Whitianga",
+  "lat": null,
+  "lon": null
+ },
+ {
+  "id": "9180",
+  "name": "Woolworths Colombo St",
+  "address": "219 Colombo Street, Christchurch",
+  "lat": null,
+  "lon": null
+ }
+]
