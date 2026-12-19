@@ -40,6 +40,31 @@ def _load_bundled_stores(chain: str) -> list[dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+async def _fetch_live_stores(chain: str) -> list[dict[str, Any]]:
+    """The store list straight from the chain's API, normalised like the bundle."""
+    if chain == CHAIN_WOOLWORTHS:
+        from .woolworths import fetch_stores as ww_fetch
+
+        raw = await ww_fetch()
+    else:
+        from .foodstuffs import fetch_stores as fs_fetch
+
+        raw = await fs_fetch(chain)
+    out = []
+    for s in raw:
+        sid = s.get("id") or s.get("storeId") or s.get("key")
+        if not sid:
+            continue
+        out.append({
+            "id": sid,
+            "name": s.get("name") or s.get("storeName"),
+            "address": s.get("address") or s.get("storeAddress"),
+            "lat": s.get("lat") or s.get("latitude"),
+            "lon": s.get("lon") or s.get("longitude"),
+        })
+    return out
+
+
 def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dlat = radians(lat2 - lat1)
     dlon = radians(lon2 - lon1)
@@ -125,9 +150,17 @@ class NzGroceryConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _store_selector(self, chain: str) -> selector.Selector:
         """Build a searchable store dropdown from the bundled store list."""
         try:
-            stores = await self.hass.async_add_executor_job(
-                _load_bundled_stores, chain
-            )
+            try:
+                stores = await self.hass.async_add_executor_job(
+                    _load_bundled_stores, chain
+                )
+            except (OSError, ValueError) as err:
+                # The bundled list can be briefly absent while the Marketplace
+                # re-extracts the integration — fall back to the live list.
+                _LOGGER.warning(
+                    "Bundled store list for %s unreadable (%s); fetching live", chain, err
+                )
+                stores = await _fetch_live_stores(chain)
             stores = _sort_by_distance(
                 stores, self.hass.config.latitude, self.hass.config.longitude
             )
@@ -138,7 +171,9 @@ class NzGroceryConfigFlow(ConfigFlow, domain=DOMAIN):
                 if s.get("id")
             ]
         except Exception:  # noqa: BLE001
-            _LOGGER.warning("Bundled store list missing for %s; using free text", chain)
+            _LOGGER.warning(
+                "No store list for %s; using free text", chain, exc_info=True
+            )
             options = []
 
         if options:
