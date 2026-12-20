@@ -615,6 +615,33 @@ def _offer_prices(
     return reward, shelf_cents
 
 
+def _deal_price(product: dict[str, Any]) -> tuple[Any, Any, str | None]:
+    """(now_cents, was_cents, deal) for a product, applying any promoted price.
+
+    Club Deals and specials both arrive as `promotions` entries with
+    rewardType NEW_PRICE; Club Deals carry `cardDependencyFlag`. The lowest
+    promoted price wins. `deal` is "club", "special" or None.
+    """
+    single = product.get("singlePrice") or {}
+    shelf = single.get("price") or product.get("price") or product.get("salePrice")
+    promos = product.get("promotions")
+    if not isinstance(promos, list) or not isinstance(shelf, (int, float)):
+        return shelf, None, None
+    best: tuple[float, bool] | None = None
+    for promo in promos:
+        if not isinstance(promo, dict) or promo.get("rewardType") != "NEW_PRICE":
+            continue
+        value = promo.get("rewardValue")
+        if not isinstance(value, (int, float)) or value <= 0 or value >= shelf:
+            continue
+        club = bool(promo.get("cardDependencyFlag") or promo.get("cardDependent"))
+        if best is None or value < best[0]:
+            best = (value, club)
+    if best is None:
+        return shelf, None, None
+    return best[0], shelf, "club" if best[1] else "special"
+
+
 def _normalise_product(hit: dict[str, Any]) -> dict[str, Any]:
     """Normalise a search hit. Price is in cents under `singlePrice.price`.
 
@@ -623,17 +650,14 @@ def _normalise_product(hit: dict[str, Any]) -> dict[str, Any]:
     seeding. `barcode` is absent from search results — use `get_product_detail`
     to retrieve the GTIN for a specific product.
     """
-    single = hit.get("singlePrice") or {}
-    price_cents = (
-        single.get("price")
-        or hit.get("price")
-        or hit.get("salePrice")
-    )
+    price_cents, was_cents, deal = _deal_price(hit)
     return {
         "id": hit.get("productId") or hit.get("id") or hit.get("objectID"),
         "name": hit.get("name") or hit.get("productName"),
         "brand": hit.get("brand"),
         "price_nzd": _cents_to_dollars(price_cents),
+        "was_price_nzd": _cents_to_dollars(was_cents),
+        "deal": deal,
         "unit": hit.get("displayName") or hit.get("unit"),
         "barcode": None,  # Not on search hits; populated by get_product_detail
         "categoryTrees": hit.get("categoryTrees") or [],
@@ -644,8 +668,7 @@ def _normalise_product(hit: dict[str, Any]) -> dict[str, Any]:
 def _normalise_decorated(product: dict[str, Any]) -> dict[str, Any]:
     """Normalise a decorateProducts entry. Price is cents under `singlePrice.price`;
     stock is an `availability` list e.g. `["IN_STORE", "ONLINE"]`."""
-    single = product.get("singlePrice") or {}
-    price_cents = single.get("price") or product.get("price")
+    price_cents, was_cents, deal = _deal_price(product)
     availability = product.get("availability") or []
     in_stock = (
         "ONLINE" in availability
@@ -658,6 +681,8 @@ def _normalise_decorated(product: dict[str, Any]) -> dict[str, Any]:
         "brand": product.get("brand"),
         "unit": product.get("displayName") or product.get("unit"),
         "price_nzd": _cents_to_dollars(price_cents),
+        "was_price_nzd": _cents_to_dollars(was_cents),
+        "deal": deal,
         "in_stock": in_stock,
     }
 

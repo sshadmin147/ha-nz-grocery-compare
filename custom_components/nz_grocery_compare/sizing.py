@@ -223,6 +223,8 @@ def describe(product: dict[str, Any], chain: str, requested: Requested) -> dict[
         "by_weight": by_weight,
         "url": product_url(chain, pid),
         "size_match": _size_match(product, chain, requested),
+        "was_price": product.get("was_price_nzd") or product.get("was_price"),
+        "deal": product.get("deal"),
     }
 
 

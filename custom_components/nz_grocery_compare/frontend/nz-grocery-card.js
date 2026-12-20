@@ -30,6 +30,8 @@ const money = (n) =>
   typeof n === "number" && Number.isFinite(n) ? `$${n.toFixed(2)}` : "—";
 const unitPrice = (o) =>
   o && typeof o.unit_price === "number" ? `$${o.unit_price.toFixed(2)}/${o.unit}` : "";
+const dealTag = (deal, was) =>
+  `<span class="tag deal" title="${deal === "club" ? "Club Deal" : "Special"}${typeof was === "number" ? ` — was $${was.toFixed(2)}` : ""}">${deal === "club" ? "Club" : "Special"}${typeof was === "number" ? ` <s>$${was.toFixed(2)}</s>` : ""}</span>`;
 const qtyLabel = (q) => (Number.isInteger(q) ? `${q}` : `${Number(q).toFixed(1)}`);
 
 const STYLES = `
@@ -107,6 +109,8 @@ const STYLES = `
   .tag { font-size: 10px; border-radius: 6px; padding: 1px 5px; margin-left: 4px;
     background: var(--divider-color); color: var(--primary-text-color); font-weight: 600; }
   .tag.exact { background: var(--success-color, #43a047); color: #fff; }
+  .tag.deal { background: #7c3aed; color: #fff; }
+  .tag.deal s { opacity: .75; font-weight: 400; }
   .tag.different { background: var(--warning-color, #f4b400); color: #1a1a1a; }
 
   .results { margin: 0 16px 12px; border-radius: 12px; overflow: hidden;
@@ -341,7 +345,7 @@ class NzGroceryCard extends HTMLElement {
       const cheapest = prices.length > 1 ? Math.min(...prices.map(([, o]) => o.price ?? Infinity)) : null;
       const chips = prices.map(([c, o]) => {
         const info = CHAIN_INFO[c];
-        return `<span class="chip ${o.price === cheapest ? "low" : ""}"><span class="dot" style="display:inline-block;width:8px;height:8px;background:${info.color};margin-right:4px"></span>${money(o.price)}${o.by_weight ? "/kg" : ""}</span>`;
+        return `<span class="chip ${o.price === cheapest ? "low" : ""}"><span class="dot" style="display:inline-block;width:8px;height:8px;background:${info.color};margin-right:4px"></span>${money(o.price)}${o.by_weight ? "/kg" : ""}${o.deal ? ` <b style="color:#a78bfa">${o.deal === "club" ? "Club" : "Special"}</b>` : ""}</span>`;
       }).join("");
       const tag = r.size_match && r.size_match !== "unknown"
         ? `<span class="tag ${r.size_match}">${r.size_match === "exact" ? "right size" : r.size_match === "close" ? "close size" : "different size"}</span>` : "";
@@ -390,6 +394,7 @@ class NzGroceryCard extends HTMLElement {
       if (s.confidence === "low") flags.push(`<span class="flag" title="Unsure match">⚠</span>`);
       if (s.size_match === "different") flags.push(`<span class="flag" title="Different size">≠ size</span>`);
       if (s.in_stock === false) flags.push(`<span class="flag">out of stock</span>`);
+      if (s.deal) flags.push(dealTag(s.deal, s.was_price_nzd));
       const meta = [s.size, unitPrice(s), s.by_weight && item.requested_size ? `× ${item.requested_size}` : ""]
         .filter(Boolean).join(" · ");
       const name = s.url
@@ -438,7 +443,7 @@ class NzGroceryCard extends HTMLElement {
         ? opts.map((o) => `<div class="opt ${o.product_id === cur ? "cur" : ""}">
             <div><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a>
               ${o.size_match && o.size_match !== "unknown" ? `<span class="tag ${o.size_match}">${o.size_match === "exact" ? "right size" : o.size_match === "close" ? "close size" : "different size"}</span>` : ""}</div>
-            <div class="p">${money(o.price)}${o.by_weight ? "/kg" : ""}<small>${esc(unitPrice(o))}</small></div>
+            <div class="p">${money(o.price)}${o.by_weight ? "/kg" : ""}${o.deal ? ` ${dealTag(o.deal, o.was_price)}` : ""}<small>${esc(unitPrice(o))}</small></div>
             <div>${o.product_id === cur
               ? `<span class="note">${locked ? "🔒 chosen" : "current"}</span>`
               : `<button class="btn small" data-act="select" data-phrase="${esc(phrase)}" data-chain="${c}" data-pid="${esc(o.product_id)}">Use</button>`}</div>

@@ -81,6 +81,10 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Prices are still fetched fresh every refresh (one batch per store).
         self._resolution_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._specials_cache: tuple[list[dict[str, Any]], float] | None = None
+        # {chain: {product_id: (now, was)}} — every offer on the account's
+        # relevantOffers feed (Club Deals included). Applied to prices so a
+        # Club Deal shows its member price even if the price feed omits it.
+        self._offers: dict[str, dict[str, tuple[float, float | None]]] = {}
         # The grocery list itself — owned by this integration and edited only
         # from the card (or its add_item/remove_item services). Insertion order
         # is list order. Not tied to Home Assistant's shopping list.
@@ -517,6 +521,13 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.debug("Specials fetch failed for %s", chain)
                 continue
 
+            offers = self.__dict__.setdefault("_offers", {}).setdefault(chain, {})
+            offers.clear()
+            for s in specials:
+                pid = str(s.get("product_id") or "")
+                if pid and isinstance(s.get("now_price"), (int, float)):
+                    offers[pid] = (float(s["now_price"]), s.get("was_price"))
+
             for s in specials:
                 barcode = str(s.get("barcode") or "").strip()
                 if not barcode and s.get("product_id"):
@@ -666,13 +677,15 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         resolved = {p: dict(self._resolution_cache[p][0]) for p in phrases
                     if p in self._resolution_cache}
 
+        # Offers first: they carry Club Deal prices that get applied below.
+        if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
+            self._specials_cache = (await self._fetch_specials_alerts(), now)
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
+        self._apply_offers(prices)
         # Quantities, store choices and the like are tidied when an item is
         # removed (async_remove_item), never by comparing against the list.
         basket_totals = self._compute_basket_totals(prices)
-        if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
-            self._specials_cache = (await self._fetch_specials_alerts(), now)
         specials_alerts = self._specials_cache[0]
         self._snapshot_store.async_delay_save(self._snapshot, 5)
         return {
@@ -1233,6 +1246,23 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.info("Imported %d items from the shopping list (one-off)", len(items))
         return items
 
+    def _apply_offers(self, prices: dict[str, Any]) -> None:
+        """Use the account's offer price (Club Deals) when it beats the row's."""
+        for per_chain in prices.values():
+            for chain, row in per_chain.items():
+                if not row:
+                    continue
+                offer = self._offers.get(chain, {}).get(str(row.get("product_id")))
+                price = row.get("price_nzd")
+                if not offer or not isinstance(price, (int, float)) or offer[0] >= price:
+                    continue
+                row["was_price_nzd"] = row.get("was_price_nzd") or offer[1] or price
+                row["price_nzd"] = offer[0]
+                row["deal"] = row.get("deal") or "club"
+                up = row.get("unit_price")
+                if isinstance(up, (int, float)) and price:
+                    row["unit_price"] = round(up * offer[0] / price, 2)
+
     def forget_resolution(self, phrase: str | None = None) -> None:
         """Make the next refresh re-match one phrase (or everything)."""
         if phrase is None:
@@ -1346,6 +1376,8 @@ def _price_row(
         "by_weight": info["by_weight"],
         "size_match": info["size_match"],
         "url": info["url"],
+        "was_price_nzd": product.get("was_price_nzd") or product.get("was_price"),
+        "deal": product.get("deal") or ("special" if product.get("was_price") else None),
         "in_stock": product.get("in_stock", True),
         "confidence": resolution.get("confidence"),
         "reason": resolution.get("reason"),

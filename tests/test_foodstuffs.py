@@ -151,6 +151,8 @@ def test_normalise_decorated_price_and_stock() -> None:
         "brand": None,
         "unit": None,
         "price_nzd": 3.49,
+        "was_price_nzd": None,
+        "deal": None,
         "in_stock": True,
     }
 
@@ -243,3 +245,24 @@ async def test_search_by_barcode_returns_none_when_no_hits() -> None:
     client = FoodstuffsClient("paknsave", "1234")
 
     assert await client.search_by_barcode("9310072011234") is None
+
+
+def test_club_deal_price_applies() -> None:
+    from custom_components.nz_grocery_compare.foodstuffs import _deal_price
+
+    result = _normalise_decorated(
+        {
+            "productId": "5002127-EA-000",
+            "name": "Italian Style Tomatoes",
+            "singlePrice": {"price": 279},
+            "promotions": [
+                {"rewardType": "NEW_PRICE", "rewardValue": 189, "cardDependencyFlag": True},
+            ],
+            "availability": ["ONLINE"],
+        }
+    )
+    assert result["price_nzd"] == 1.89
+    assert result["was_price_nzd"] == 2.79
+    assert result["deal"] == "club"
+    assert _deal_price({"singlePrice": {"price": 279}, "promotions": [
+        {"rewardType": "PERCENT_OFF", "rewardValue": 10}]}) == (279, None, None)

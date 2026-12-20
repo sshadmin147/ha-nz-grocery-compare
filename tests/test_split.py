@@ -78,3 +78,15 @@ async def test_not_at_store_is_never_searched() -> None:
     assert row["newworld"]["product_id"] == "2-EA-000"
     assert ps.searched == [] and ps.barcode_searched == []
     assert mgr.not_at_store("medallion middle bacon 800g", "paknsave")
+
+
+def test_offer_price_overrides_shelf_price() -> None:
+    stub = _Stub({})
+    stub._offers = {"newworld": {"5002127-EA-000": (1.89, 2.79)}}
+    prices = {"tomatoes": {"newworld": {
+        "product_id": "5002127-EA-000", "price_nzd": 2.79, "unit_price": 6.98,
+    }, "paknsave": None}}
+    C._apply_offers(stub, prices)
+    row = prices["tomatoes"]["newworld"]
+    assert row["price_nzd"] == 1.89 and row["was_price_nzd"] == 2.79
+    assert row["deal"] == "club" and row["unit_price"] == 4.73

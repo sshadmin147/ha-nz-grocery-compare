@@ -1,7 +1,7 @@
 {
   "domain": "nz_grocery_compare",
   "name": "NZ Grocery Compare",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "documentation": "https://github.com/sshadmin147/ha-nz-grocery-compare",
   "issue_tracker": "https://github.com/sshadmin147/ha-nz-grocery-compare/issues",
   "codeowners": [
