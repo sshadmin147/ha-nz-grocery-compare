@@ -81,6 +81,14 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Prices are still fetched fresh every refresh (one batch per store).
         self._resolution_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._specials_cache: tuple[list[dict[str, Any]], float] | None = None
+        # The grocery list itself — owned by this integration and edited only
+        # from the card (or its add_item/remove_item services). Insertion order
+        # is list order. Not tied to Home Assistant's shopping list.
+        self.items: list[str] = []
+        self._needs_import = False
+        self._list_store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.list.{entry.entry_id}"
+        )
         # Last good data + matches, so a restart shows prices straight away and
         # doesn't re-match every item.
         self._snapshot_store: Store[dict[str, Any]] = Store(
@@ -340,6 +348,13 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.store_choice = await self._choice_store.async_load() or {}
         self.carted = await self._carted_store.async_load() or {}
         self._qty_loaded = True
+        stored = await self._list_store.async_load()
+        if stored is not None:
+            self.items = [str(i) for i in stored.get("items", []) if str(i).strip()]
+        else:
+            # First run of this version: the shopping list is imported once in
+            # async_start (it may not be loaded yet during setup).
+            self._needs_import = True
         saved = await self._snapshot_store.async_load() or {}
         self._resolution_cache = {
             p: (row[0], float(row[1]))
@@ -352,6 +367,11 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_start(self) -> None:
         """Everything slow, run in the background after setup has returned:
         supermarket logins (in parallel), then the first refresh."""
+        if self._needs_import:
+            # Bring over whatever was on Home Assistant's shopping list, once.
+            self.items = await self._import_shopping_list()
+            await self._list_store.async_save({"items": self.items})
+            self._needs_import = False
         await self._async_login_all()
         await self.async_refresh()
 
@@ -624,13 +644,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """One resolve+price+specials pass. Raises the chain's cookie-expiry
         error un-caught so the caller can recover and retry."""
         now = time.time()
-        phrases = await self.resolver.get_list_items(self.hass)
-        if phrases is None:
-            # The shopping list isn't loaded yet. Keep what we had; above all,
-            # don't prune quantities/choices against an "empty" list.
-            if self.data:
-                return dict(self.data)
-            raise UpdateFailed("Shopping list not available yet")
+        phrases = list(self.items)
         stale = [
             p for p in phrases
             if p not in self._resolution_cache
@@ -654,12 +668,8 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
-        if live:
-            # Only tidy up against a real, non-empty list: an item ticked off
-            # and re-added later keeps its quantity and store choice.
-            await self._prune_quantities(live)
-            await self._prune_store_choice(live)
-            self.resolver.prune_shortlists(live)
+        # Quantities, store choices and the like are tidied when an item is
+        # removed (async_remove_item), never by comparing against the list.
         basket_totals = self._compute_basket_totals(prices)
         if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
             self._specials_cache = (await self._fetch_specials_alerts(), now)
@@ -1138,6 +1148,91 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "data": self.data or {},
         }
 
+    # ------------------------------------------------------------------
+    # The list
+    # ------------------------------------------------------------------
+
+    def _find_item(self, text: str) -> str | None:
+        key = " ".join(text.split()).lower()
+        return next((i for i in self.items if i.lower() == key), None)
+
+    async def _append_item(self, text: str) -> str:
+        """Add to the list (or return the existing entry if it's already on it)."""
+        phrase = " ".join(text.split())
+        existing = self._find_item(phrase)
+        if existing:
+            return existing
+        self.items.append(phrase)
+        await self._list_store.async_save({"items": self.items})
+        return phrase
+
+    async def async_add_item(self, text: str, quantity: float | None = None) -> str:
+        """Add an item; adding one that's already there adds one more of it."""
+        existing = self._find_item(text)
+        phrase = await self._append_item(text)
+        if quantity:
+            await self.async_set_quantity(phrase, quantity)
+        elif existing:
+            await self.async_set_quantity(phrase, self.quantity_for(phrase) + 1)
+        await self.async_request_refresh()
+        return phrase
+
+    async def async_remove_item(self, text: str) -> None:
+        """Take an item off the list and forget everything kept for it."""
+        phrase = self._find_item(text)
+        if phrase is None:
+            return
+        self.items.remove(phrase)
+        await self._list_store.async_save({"items": self.items})
+        self.quantities.pop(phrase, None)
+        await self._qty_store.async_save(self.quantities)
+        self.store_choice.pop(phrase, None)
+        await self._choice_store.async_save(self.store_choice)
+        for bucket in self.carted.values():
+            bucket.pop(phrase, None)
+        await self._carted_store.async_save(self.carted)
+        self.forget_resolution(phrase)
+        self.resolver.prune_shortlists(set(self.items))
+        self._drop_from_data({phrase})
+
+    async def async_clear_list(self) -> None:
+        for phrase in list(self.items):
+            await self.async_remove_item(phrase)
+
+    def _drop_from_data(self, phrases: set[str]) -> None:
+        """Remove items from the published data now, without a network refresh."""
+        if not self.data:
+            return
+        data = dict(self.data)
+        for key in ("prices", "resolved", "shortlists"):
+            if isinstance(data.get(key), dict):
+                data[key] = {p: v for p, v in data[key].items() if p not in phrases}
+        data["basket_totals"] = self._compute_basket_totals(data.get("prices", {}))
+        self.async_set_updated_data(data)
+        self._snapshot_store.async_delay_save(self._snapshot, 5)
+
+    async def _import_shopping_list(self) -> list[str]:
+        """One-off import of Home Assistant's shopping list (pending items)."""
+        if self.hass.states.get("todo.shopping_list") is None:
+            return []
+        try:
+            result = await self.hass.services.async_call(
+                "todo", "get_items",
+                {"entity_id": "todo.shopping_list", "status": "needs_action"},
+                blocking=True, return_response=True,
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Couldn't import the shopping list: %s", err)
+            return []
+        rows = (result or {}).get("todo.shopping_list", {}).get("items", [])
+        items: list[str] = []
+        for row in rows:
+            text = " ".join(str(row.get("summary") or "").split())
+            if text and text.lower() not in {i.lower() for i in items}:
+                items.append(text)
+        _LOGGER.info("Imported %d items from the shopping list (one-off)", len(items))
+        return items
+
     def forget_resolution(self, phrase: str | None = None) -> None:
         """Make the next refresh re-match one phrase (or everything)."""
         if phrase is None:
@@ -1175,11 +1270,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         other chains match it like-for-like by size; PAK'nSAVE/New World share
         the product ID and get the same pin.
         """
-        phrase = " ".join(name.split())
-        await self.hass.services.async_call(
-            "todo", "add_item", {"item": phrase},
-            target={"entity_id": "todo.shopping_list"}, blocking=True,
-        )
+        phrase = await self._append_item(name)
         if quantity and quantity != 1:
             self.quantities[phrase] = quantity
             await self._qty_store.async_save(self.quantities)

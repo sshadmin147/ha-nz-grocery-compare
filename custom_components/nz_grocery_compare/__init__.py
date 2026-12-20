@@ -12,7 +12,6 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.event import (
-    async_track_state_change_event,
     async_track_time_change,
     async_track_time_interval,
 )
@@ -86,6 +85,15 @@ _CLEAR_SELECTION_SCHEMA = vol.Schema(
 )
 
 _FIND_OPTIONS_SCHEMA = vol.Schema({vol.Required("phrase"): str})
+
+_ADD_ITEM_SCHEMA = vol.Schema(
+    {
+        vol.Required("item"): vol.All(str, vol.Length(min=1, max=200)),
+        vol.Optional("quantity"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=99)),
+    }
+)
+
+_REMOVE_ITEM_SCHEMA = vol.Schema({vol.Required("item"): str})
 
 _ASSIGN_STORE_SCHEMA = vol.Schema(
     {
@@ -230,27 +238,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         )
 
     entry.async_on_unload(async_at_started(hass, _start))
-
-    async def _on_shopping_list_updated(event) -> None:
-        await coordinator.async_request_refresh()
-
-    entry.async_on_unload(
-        hass.bus.async_listen("shopping_list_updated", _on_shopping_list_updated)
-    )
-
-    # The bus event only fires for the legacy shopping_list layer — edits made
-    # through the todo entity (To-do card, todo.* services) don't emit it, which
-    # left list changes waiting for the next incidental refresh. The todo
-    # entity's state is its pending-item count, so add/remove/complete all
-    # change state and trigger here; async_request_refresh debounces the burst.
-    async def _on_todo_changed(event) -> None:
-        await coordinator.async_request_refresh()
-
-    entry.async_on_unload(
-        async_track_state_change_event(
-            hass, ["todo.shopping_list"], _on_todo_changed
-        )
-    )
 
     async def _login_check(now) -> None:
         await coordinator.async_check_logins()
@@ -553,6 +540,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
             call.data["phrase"], call.data["chain"], call.data["available"]
         )
 
+    async def handle_add_item(call: ServiceCall) -> dict:
+        item = await coordinator.async_add_item(
+            call.data["item"], call.data.get("quantity")
+        )
+        return {"item": item}
+
+    async def handle_remove_item(call: ServiceCall) -> None:
+        await coordinator.async_remove_item(call.data["item"])
+
+    async def handle_clear_list(call: ServiceCall) -> None:
+        await coordinator.async_clear_list()
+
+    hass.services.async_register(
+        DOMAIN, "add_item", handle_add_item,
+        schema=_ADD_ITEM_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, "remove_item", handle_remove_item, schema=_REMOVE_ITEM_SCHEMA
+    )
+    hass.services.async_register(DOMAIN, "clear_list", handle_clear_list)
     hass.services.async_register(
         DOMAIN, "set_store_availability", handle_store_availability,
         schema=_STORE_AVAILABILITY_SCHEMA,
@@ -615,7 +622,7 @@ async def async_unload_entry(
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
         "search_products", "add_product", "assign_store", "add_to_trolley", "check_trolleys",
-        "set_store_availability",
+        "set_store_availability", "add_item", "remove_item", "clear_list",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

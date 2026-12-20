@@ -20,7 +20,6 @@ const CHAIN_INFO = {
   newworld: { name: "New World", short: "NW", color: "#E11B22", ink: "#ffffff" },
   woolworths: { name: "Woolworths", short: "WW", color: "#00A651", ink: "#ffffff" },
 };
-const TODO = "todo.shopping_list";
 const DEFAULT_MIN_HEIGHT = 420;
 
 const esc = (v) =>
@@ -200,7 +199,7 @@ class NzGroceryCard extends HTMLElement {
     const h = this._hass;
     if (!h) return "";
     const ids = this._ids();
-    const watch = [ids.list, ids.cart, ids.specials, TODO,
+    const watch = [ids.list, ids.cart, ids.specials,
       ...Object.values(ids.totals), ...Object.values(ids.login)];
     return watch.map((id) => (id && h.states[id] ? h.states[id].last_updated : "")).join("|");
   }
@@ -309,7 +308,10 @@ class NzGroceryCard extends HTMLElement {
     this._pending = this._pending.filter((p) => !have.has(p.toLowerCase()));
     const pending = this._pending.map((p) => `<div class="item"><div class="item-head">
         <div class="item-name">${esc(p)}</div><span class="note">Pricing…</span></div></div>`).join("");
-    return add + pending + items.map((item) => this._item(item, chains)).join("");
+    const clear = items.length
+      ? `<div class="actions" style="padding:10px 16px 16px;border-top:1px solid var(--divider-color)">
+          <button class="btn ghost small" data-act="clearall">Clear list</button></div>` : "";
+    return add + pending + items.map((item) => this._item(item, chains)).join("") + clear;
   }
 
   /** Search results, merged so PAK'nSAVE and New World (same product IDs)
@@ -418,7 +420,6 @@ class NzGroceryCard extends HTMLElement {
       ${rows.join("")}
       <div class="actions">
         <button class="btn ghost small" data-act="pick" data-phrase="${esc(phrase)}">${open ? "Close" : "Change product"}</button>
-        <button class="btn ghost small" data-act="done" data-phrase="${esc(phrase)}">Got it ✓</button>
         <button class="btn ghost small" data-act="remove" data-phrase="${esc(phrase)}">Remove</button>
       </div>
       ${open ? this._picker(item, chains) : ""}
@@ -598,7 +599,7 @@ class NzGroceryCard extends HTMLElement {
         case "addtext": {
           if (!this._query) return;
           this._pending.push(this._query);
-          await h.callService("todo", "add_item", { item: this._query }, { entity_id: TODO });
+          await h.callService(DOMAIN, "add_item", { item: this._query });
           this._clearSearch();
           return;
         }
@@ -617,7 +618,7 @@ class NzGroceryCard extends HTMLElement {
           return;
         }
         case "remove":
-          await h.callService("todo", "remove_item", { item: d.phrase }, { entity_id: TODO });
+          await h.callService(DOMAIN, "remove_item", { item: d.phrase });
           break;
         case "qty": {
           const items = this._attr(this._ids().list, "items") || [];
@@ -626,8 +627,9 @@ class NzGroceryCard extends HTMLElement {
           await h.callService(DOMAIN, "set_quantity", { phrase: d.phrase, quantity: next });
           break;
         }
-        case "done":
-          await h.callService("todo", "update_item", { item: d.phrase, status: "completed" }, { entity_id: TODO });
+        case "clearall":
+          if (!confirm("Clear the whole grocery list?")) return;
+          await h.callService(DOMAIN, "clear_list", {});
           break;
         case "pick": {
           this._open = this._open === d.phrase ? null : d.phrase;

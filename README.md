@@ -2,8 +2,9 @@
 
 **Size-aware supermarket price comparison for Home Assistant: PAK'nSAVE, New World and Woolworths.**
 
-Put things on your Home Assistant shopping list (including by voice), and this
-integration prices the list at each store and tells you which one is cheapest.
+Build your grocery list in the card, and this integration prices it at each store, tells
+you which is cheapest, and fills each store's online trolley. The list belongs to the
+integration: it isn't Home Assistant's shopping list or any other to-do list.
 It's a fork of [Basket Brain](https://github.com/letitbe-dull/basket-brain) by
 @letitbe-dull, with the matching rebuilt so that it compares like for like.
 
@@ -45,7 +46,9 @@ Requires Home Assistant OS or Supervised (for the login add-on).
    Enter your Woolworths and/or Foodstuffs (PAK'nSAVE/New World) logins and pick your stores.
 
 It can run alongside Basket Brain while you compare them; its entities are named
-`sensor.grocery_compare_*`.
+`sensor.grocery_compare_*`. The first time it starts, it copies any items on Home
+Assistant's shopping list into its own list once; after that the shopping list isn't
+read or changed.
 
 ## The card
 
@@ -83,6 +86,7 @@ Companion app) after installing.
 
 | Service | What it does |
 |---|---|
+| `nz_grocery_compare.add_item` / `remove_item` / `clear_list` | Edit the grocery list (adding an item that's already there adds one more) |
 | `nz_grocery_compare.search_products` | Search every store and return products, closest size first (returns a response) |
 | `nz_grocery_compare.add_product` | Add a specific product to the list, already locked in |
 | `nz_grocery_compare.find_options` | Search every store for an item and return the closest-sized options (returns a response) |

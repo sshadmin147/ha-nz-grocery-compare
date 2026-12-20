@@ -105,8 +105,7 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        prices = (self.coordinator.data or {}).get("prices", {})
-        return len(prices)
+        return len(self.coordinator.items)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -121,7 +120,10 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
         shortlists = data.get("shortlists", {})
         resolver = self.coordinator.resolver
         items = []
-        for phrase, per_chain in prices.items():
+        # Every list item, in list order — including ones not priced yet or
+        # not found anywhere, so they can still be seen and removed.
+        for phrase in self.coordinator.items:
+            per_chain = prices.get(phrase) or {}
             requested = parse_request(phrase)
             row: dict[str, Any] = {
                 "item": phrase,
