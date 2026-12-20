@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import logging
+import math
 import ssl
 import time
 from collections.abc import Callable
@@ -320,6 +321,37 @@ class FoodstuffsClient:
         }
         await self._authed_post("/v1/edge/cart", body)
 
+    async def cart_lines(self) -> dict[str, dict[str, Any]]:
+        """What's in the online trolley: {product_id: {quantity, name, by_weight}}."""
+        return parse_cart(await self.get_cart())
+
+    async def set_cart_quantity(
+        self, product_id: str, quantity: float, by_weight: bool = False
+    ) -> str:
+        """Set an absolute trolley amount. Returns the sale type that worked.
+
+        Loose (per-kg) lines are tried as a weight first. That sale type isn't
+        confirmed against the live API, so if the store refuses it we fall back
+        to whole units, rounded up, and say so.
+        """
+        if by_weight:
+            body = {"products": [{
+                "productId": product_id, "quantity": round(quantity, 3),
+                "sale_type": "WEIGHT",
+            }]}
+            try:
+                await self._authed_post("/v1/edge/cart", body)
+                return "weight"
+            except FoodstuffsCookieExpiredError:
+                raise
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning(
+                    "%s refused a weight quantity for %s (%s); using units",
+                    self.banner, product_id, err,
+                )
+        await self.add_to_cart(product_id, max(1, math.ceil(quantity)))
+        return "units"
+
     async def list_usual(self) -> list[dict[str, Any]]:
         """Return previously-bought items, most-bought first.
 
@@ -628,3 +660,41 @@ def _normalise_decorated(product: dict[str, Any]) -> dict[str, Any]:
         "price_nzd": _cents_to_dollars(price_cents),
         "in_stock": in_stock,
     }
+
+
+def parse_cart(data: Any) -> dict[str, dict[str, Any]]:
+    """Flatten a Foodstuffs cart response to {product_id: line}.
+
+    The exact shape isn't documented, so look for the product list under the
+    usual keys and read id/quantity/name defensively.
+    """
+    if isinstance(data, dict):
+        rows = (
+            data.get("products") or data.get("items") or data.get("lineItems")
+            or (data.get("cart") or {}).get("products") or []
+        )
+    elif isinstance(data, list):
+        rows = data
+    else:
+        rows = []
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        pid = row.get("productId") or row.get("id")
+        if not pid:
+            continue
+        sale = str(row.get("saleType") or row.get("sale_type") or "").upper()
+        qty = row.get("quantity")
+        if qty is None:
+            qty = row.get("weight") or row.get("qty") or 0
+        try:
+            qty = float(qty)
+        except (TypeError, ValueError):
+            qty = 0.0
+        out[str(pid)] = {
+            "quantity": qty,
+            "name": row.get("name") or row.get("productName"),
+            "by_weight": sale == "WEIGHT" or "-KGM-" in str(pid).upper(),
+        }
+    return out

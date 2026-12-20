@@ -301,13 +301,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
             return
 
         async def _build() -> dict:
-            return await builder.build_cart(
+            # Same top-up rule as add_to_trolley: never duplicate, never lower.
+            return await builder.top_up(
                 pending["chain"],
-                pending["resolved"],
+                coordinator.trolley_lines(pending["chain"], list(pending["resolved"])),
                 coordinator.woolworths,
                 coordinator.foodstuffs,
-                prices=pending.get("prices"),
-                quantities=coordinator.quantities,
             )
 
         try:
@@ -490,21 +489,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         only fills the trolley — checking out is still done on the store's site.
         """
         chain = call.data["chain"]
-        data = coordinator.data or {}
         plan = coordinator.split_plan()
         phrases = call.data.get("phrases") or plan["stores"].get(chain, {}).get("items", [])
-        resolved = {
-            p: {chain: r}
-            for p in phrases
-            if (r := (data.get("resolved", {}).get(p) or {}).get(chain))
-        }
-        if not resolved:
-            return {"chain": chain, "added": [], "skipped": [], "errors": []}
+        lines = coordinator.trolley_lines(chain, phrases)
+        if not lines:
+            return {"chain": chain, "added": [], "already": [], "skipped": [], "errors": []}
 
         async def _build() -> dict:
-            return await builder.build_cart(
-                chain, resolved, coordinator.woolworths, coordinator.foodstuffs,
-                prices=data.get("prices"), quantities=coordinator.quantities,
+            return await builder.top_up(
+                chain, lines, coordinator.woolworths, coordinator.foodstuffs
             )
 
         try:
@@ -513,15 +506,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
             if not await coordinator._retry_after_relogin(chain, err):
                 raise HomeAssistantError(f"Couldn't sign in to {chain} to fill the trolley")
             result = await _build()
-        coordinator.mark_carted(chain, [a["phrase"] for a in result["added"]])
+        await coordinator.async_mark_carted(
+            chain, [a["phrase"] for a in result["added"] + result["already"]]
+        )
+        await coordinator.async_check_trolleys([chain])
         _LOGGER.info(
-            "Trolley on %s: added=%d skipped=%d errors=%d",
-            chain, len(result["added"]), len(result["skipped"]), len(result["errors"]),
+            "Trolley on %s: topped up=%d already there=%d skipped=%d errors=%d",
+            chain, len(result["added"]), len(result["already"]),
+            len(result["skipped"]), len(result["errors"]),
         )
         return result
 
+    async def handle_check_trolleys(call: ServiceCall) -> None:
+        await coordinator.async_check_trolleys(call.data.get("chains"))
+
     hass.services.async_register(
         DOMAIN, "assign_store", handle_assign_store, schema=_ASSIGN_STORE_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN, "check_trolleys", handle_check_trolleys,
+        schema=vol.Schema({vol.Optional("chains"): [vol.In(ALL_CHAINS)]}),
     )
     hass.services.async_register(
         DOMAIN, "add_to_trolley", handle_add_to_trolley,
@@ -576,7 +580,7 @@ async def async_unload_entry(
         "rebuild_map", "approve_resolution", "pin_alias", "build_cheapest_cart",
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
-        "search_products", "add_product", "assign_store", "add_to_trolley",
+        "search_products", "add_product", "assign_store", "add_to_trolley", "check_trolleys",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

@@ -75,6 +75,18 @@ class FakeClient:
     async def get_cart(self) -> dict[str, Any]:
         return {}
 
+    async def cart_lines(self) -> dict[str, dict[str, Any]]:
+        return dict(getattr(self, "trolley", {}))
+
+    async def set_cart_quantity(
+        self, product_id: str, quantity: float, by_weight: bool = False
+    ) -> str:
+        if self._add_error:
+            raise self._add_error
+        self.set_calls = getattr(self, "set_calls", [])
+        self.set_calls.append((product_id, quantity, by_weight))
+        return "weight" if by_weight else "units"
+
     async def add_to_cart(self, product_id: str, quantity: int) -> None:
         if self._add_error:
             raise self._add_error

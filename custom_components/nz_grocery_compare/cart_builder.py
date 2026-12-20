@@ -105,6 +105,85 @@ class CartBuilder:
             "errors": errors,
         }
 
+    async def top_up(
+        self,
+        chain: str,
+        lines: list[dict[str, Any]],
+        woolworths_client: WoolworthsClient | None,
+        foodstuffs_clients: dict[str, FoodstuffsClient],
+    ) -> dict[str, Any]:
+        """Bring each line in the store's trolley up to the wanted amount.
+
+        Reads the trolley first, then for each line:
+          * already at or above the wanted amount → left alone ("already");
+          * below it (or absent) → set to the wanted amount ("added").
+        It never lowers an amount, never adds a duplicate, and never touches
+        trolley items that aren't on the list. Safe to press twice.
+
+        `lines`: [{phrase, product_id, wanted, by_weight, in_stock}] where
+        `wanted` is units, or kg for a per-kg line.
+        """
+        result: dict[str, Any] = {
+            "chain": chain, "added": [], "already": [], "skipped": [],
+            "compare_only": [], "errors": [],
+        }
+        client = (
+            woolworths_client if chain == CHAIN_WOOLWORTHS
+            else foodstuffs_clients.get(chain)
+        )
+        if client is None:
+            result["errors"].append({"phrase": None, "error": f"no client for {chain}"})
+            return result
+
+        try:
+            trolley = await client.cart_lines()
+        except (FoodstuffsCookieExpiredError, CookieExpiredError):
+            raise
+        except Exception as err:  # noqa: BLE001
+            # Without the trolley we can't tell what's already there. Setting
+            # an absolute amount is still safe on both stores (it can't
+            # duplicate), but it could lower something — so stop instead.
+            _LOGGER.warning("Couldn't read the %s trolley: %s", chain, err)
+            result["errors"].append(
+                {"phrase": None, "error": f"couldn't read the {chain} trolley: {err}"}
+            )
+            return result
+
+        for line in lines:
+            phrase, pid = line["phrase"], str(line["product_id"])
+            wanted = float(line.get("wanted") or 1)
+            by_weight = bool(line.get("by_weight"))
+            if line.get("in_stock") is False:
+                result["skipped"].append(
+                    {"phrase": phrase, "product_id": pid, "reason": "out_of_stock"}
+                )
+                continue
+            have = float((trolley.get(pid) or {}).get("quantity") or 0)
+            target = round(wanted, 3) if by_weight else float(math.ceil(wanted))
+            if have >= target - 1e-6:
+                result["already"].append(
+                    {"phrase": phrase, "product_id": pid, "quantity": have}
+                )
+                continue
+            try:
+                mode = await client.set_cart_quantity(pid, target, by_weight)
+            except (FoodstuffsCookieExpiredError, CookieExpiredError):
+                raise
+            except NotImplementedError:
+                result["compare_only"].append({"phrase": phrase, "product_id": pid})
+                continue
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Trolley update failed for %s (%s): %s", phrase, pid, err)
+                result["errors"].append(
+                    {"phrase": phrase, "product_id": pid, "error": str(err)}
+                )
+                continue
+            result["added"].append({
+                "phrase": phrase, "product_id": pid, "from": have, "to": target,
+                "mode": mode,
+            })
+        return result
+
     async def get_next_slot(
         self,
         chain: str,

@@ -11,6 +11,7 @@ class _Stub:
     _buyable = C._buyable
     assigned_store = C.assigned_store
     split_plan = C.split_plan
+    _trolley_view = C._trolley_view
 
     def __init__(self, prices, choice=None):
         self.data = {"prices": prices}
@@ -18,6 +19,7 @@ class _Stub:
         self.quantities = {}
         self.store_choice = choice or {}
         self.carted = {}
+        self.trolleys = {}
 
 
 def _p(price, **kw):

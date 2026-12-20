@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import ssl
 from collections.abc import Callable
 from typing import Any
@@ -524,6 +525,43 @@ class WoolworthsClient:
         async with self._client() as client:
             data = await _gql(client, "CustomerCart", _CART)
         return data.get("customerCart") or {}
+
+    async def cart_lines(self) -> dict[str, dict[str, Any]]:
+        """What's in the online trolley: {sku: {quantity, name, by_weight}}."""
+        cart = await self.get_cart()
+        out: dict[str, dict[str, Any]] = {}
+        for line in cart.get("lineItems") or []:
+            variant = str(line.get("productVariantSku") or "")
+            sku = str(line.get("sku") or variant.rsplit("-", 1)[0])
+            if not sku:
+                continue
+            out[sku] = {
+                "quantity": float(line.get("quantity") or 0),
+                "name": None,
+                "by_weight": variant.upper().endswith("-KG"),
+            }
+        return out
+
+    async def set_cart_quantity(
+        self, product_id: str, quantity: float, by_weight: bool = False
+    ) -> str:
+        """Set an absolute trolley amount (whole units; per-kg lines unsupported)."""
+        async with self._client() as client:
+            await self._ensure_signed_in(client)
+            detail = await self._price(client, product_id)
+            if detail is None:
+                raise GraphQLError(f"Woolworths has no product {product_id}")
+            if detail["kg_only"]:
+                raise NotImplementedError("sold by weight only")
+            variant_key = f"{product_id}-EA"
+            data = await _gql(client, "SetCartLineItemQuantity", _PUSH, {
+                "input": {"cartLineItemQuantityUpdates": [
+                    {"variantKey": variant_key, "quantity": max(1, math.ceil(quantity))},
+                ]},
+            })
+        if not data.get("setCartLineItemQuantity"):
+            raise GraphQLError(f"Woolworths did not accept {variant_key}")
+        return "units"
 
     async def add_to_cart(self, product_id: str, quantity: int) -> None:
         """Add a quantity on top of what the cart already holds for this product.

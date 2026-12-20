@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from datetime import timedelta
 from typing import Any
 
@@ -115,8 +116,15 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._choice_store: Store[dict[str, str]] = Store(
             hass, 1, f"{DOMAIN}.store_choice.{entry.entry_id}"
         )
-        # {chain: {phrase: iso time}} — what this session put in each trolley.
+        # {chain: {phrase: iso time}} — what was put in each trolley. Saved,
+        # so a restart doesn't forget and offer to send it again.
         self.carted: dict[str, dict[str, str]] = {}
+        self._carted_store: Store[dict[str, dict[str, str]]] = Store(
+            hass, 1, f"{DOMAIN}.carted.{entry.entry_id}"
+        )
+        # {chain: {"lines": {product_id: {...}}, "checked_at": iso}} — the
+        # online trolley as last read, for showing what's already in it.
+        self.trolleys: dict[str, dict[str, Any]] = {}
 
         # Re-login throttle: one lock + one cooldown deadline per chain.
         self._login_locks: dict[str, asyncio.Lock] = {}
@@ -494,6 +502,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self._qty_loaded:
             self.quantities = await self._qty_store.async_load() or {}
             self.store_choice = await self._choice_store.async_load() or {}
+            self.carted = await self._carted_store.async_load() or {}
             self._qty_loaded = True
 
         # Every chain gets a fresh go each tick — yesterday's failure must not
@@ -890,6 +899,10 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 round(single[best_single] - split_total, 2) if best_single else None
             ),
             "carted": {c: list(p) for c, p in self.carted.items()},
+            "trolleys": {
+                c: self._trolley_view(c, stores.get(c, {}).get("items", []))
+                for c in self.active_chains
+            },
         }
 
     async def async_assign_store(self, phrase: str, chain: str | None) -> None:
@@ -902,15 +915,98 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.data:
             self.async_set_updated_data(dict(self.data))
 
-    def mark_carted(self, chain: str, phrases: list[str]) -> None:
+    async def async_mark_carted(self, chain: str, phrases: list[str]) -> None:
         from homeassistant.util import dt as dt_util
 
         stamp = dt_util.now().isoformat()
         bucket = self.carted.setdefault(chain, {})
         for phrase in phrases:
             bucket[phrase] = stamp
+        await self._carted_store.async_save(self.carted)
         if self.data:
             self.async_set_updated_data(dict(self.data))
+
+    def wanted_amount(self, phrase: str, chain: str) -> tuple[float, bool]:
+        """(amount, by_weight) to have in the trolley for one list line.
+
+        Per-kg lines want kg: the weight you typed × quantity ("drumsticks
+        1.7kg" → 1.7). Everything else wants whole units.
+        """
+        item = ((self.data or {}).get("prices", {}).get(phrase) or {}).get(chain) or {}
+        qty = self.quantity_for(phrase)
+        if item.get("by_weight"):
+            kg = parse_request(phrase).weight_kg
+            return (round((kg or 1) * qty, 3), True)
+        return (float(max(1, math.ceil(qty))), False)
+
+    def trolley_lines(self, chain: str, phrases: list[str]) -> list[dict[str, Any]]:
+        data = self.data or {}
+        lines = []
+        for phrase in phrases:
+            res = (data.get("resolved", {}).get(phrase) or {}).get(chain)
+            priced = (data.get("prices", {}).get(phrase) or {}).get(chain)
+            if not res or not res.get("product_id"):
+                continue
+            wanted, by_weight = self.wanted_amount(phrase, chain)
+            lines.append({
+                "phrase": phrase,
+                "product_id": res["product_id"],
+                "wanted": wanted,
+                "by_weight": by_weight,
+                "in_stock": (priced or {}).get("in_stock", True),
+            })
+        return lines
+
+    async def async_check_trolleys(self, chains: list[str] | None = None) -> None:
+        """Read each store's online trolley so the card can show what's in it."""
+        from homeassistant.util import dt as dt_util
+
+        clients = self._live_clients()
+        for chain in chains or list(clients):
+            client = clients.get(chain)
+            if client is None:
+                continue
+            try:
+                lines = await client.cart_lines()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Couldn't read the %s trolley: %s", chain, err)
+                self.trolleys[chain] = {
+                    **self.trolleys.get(chain, {}), "error": str(err),
+                }
+                continue
+            self.trolleys[chain] = {"lines": lines, "checked_at": dt_util.now().isoformat()}
+        if self.data:
+            self.async_set_updated_data(dict(self.data))
+
+    def _trolley_view(self, chain: str, phrases: list[str]) -> dict[str, Any] | None:
+        """What's already in a store's trolley, by list item, plus extras."""
+        trolley = self.trolleys.get(chain)
+        if not trolley or "lines" not in trolley:
+            return {"error": trolley["error"]} if trolley and trolley.get("error") else None
+        lines: dict[str, dict[str, Any]] = trolley["lines"]
+        resolved = (self.data or {}).get("resolved", {})
+        listed: dict[str, str] = {}
+        for phrase in resolved:
+            pid = ((resolved.get(phrase) or {}).get(chain) or {}).get("product_id")
+            if pid:
+                listed[str(pid)] = phrase
+        by_phrase = {
+            phrase: lines[pid]["quantity"]
+            for pid, phrase in listed.items()
+            if pid in lines and phrase in phrases
+        }
+        extras = [
+            {"product_id": pid, "name": line.get("name") or pid,
+             "quantity": line.get("quantity")}
+            for pid, line in lines.items()
+            if pid not in listed
+        ]
+        return {
+            "by_phrase": by_phrase,
+            "extras": extras,
+            "count": len(lines),
+            "checked_at": trolley.get("checked_at"),
+        }
 
     async def _prune_store_choice(self, live_phrases: set[str]) -> None:
         stale = set(self.store_choice) - live_phrases
@@ -918,9 +1014,13 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             del self.store_choice[phrase]
         if stale:
             await self._choice_store.async_save(self.store_choice)
+        pruned = False
         for bucket in self.carted.values():
             for phrase in set(bucket) - live_phrases:
                 del bucket[phrase]
+                pruned = True
+        if pruned:
+            await self._carted_store.async_save(self.carted)
 
     # ------------------------------------------------------------------
     # Product picker

@@ -68,6 +68,14 @@ Companion app) after installing.
   **Add N to PAK'nSAVE trolley** (and the same for the other store). It only fills each
   online trolley — you check out on each store's site.
 
+  **If things are already in your trolley:** the card reads each trolley first (and shows
+  "in trolley ×2" per item, plus anything else in there). Sending *tops up* to your list
+  amount: an item already there at or above it is left alone, a lower amount is raised,
+  nothing is ever lowered or added twice, and trolley items that aren't on your list are
+  never touched. If a trolley can't be read, nothing is sent. Loose per-kg items go in by
+  weight where the store accepts it, otherwise as whole units (rounded up) and the card
+  says so; Woolworths per-kg items have to be added by hand.
+
 ## Services
 
 | Service | What it does |
@@ -78,7 +86,8 @@ Companion app) after installing.
 | `nz_grocery_compare.select_product` | Lock an item to a product at a store (PAK'nSAVE/New World picks carry across) |
 | `nz_grocery_compare.clear_selection` | Unlock an item so it's matched automatically again |
 | `nz_grocery_compare.assign_store` | Send an item to a particular store's trolley (empty = cheapest) |
-| `nz_grocery_compare.add_to_trolley` | Add the items assigned to a store to its online trolley (returns what was added) |
+| `nz_grocery_compare.add_to_trolley` | Top up a store's online trolley to your list amounts for its items (returns what was added / already there) |
+| `nz_grocery_compare.check_trolleys` | Read what's in each store's online trolley |
 | `nz_grocery_compare.set_quantity` | How many (or how many kg) to buy |
 | `nz_grocery_compare.build_cheapest_cart` / `build_cart` / `approve_cart` | Stage and approve an online trolley |
 | `nz_grocery_compare.relogin` | Force a fresh supermarket sign-in |

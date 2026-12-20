@@ -480,15 +480,22 @@ class NzGroceryCard extends HTMLElement {
         : ` — no saving over one shop at ${CHAIN_INFO[split.best_single].name}`;
     }
     html += `<div class="cart"><div>${summary}</div>
-      <div class="note">Each item starts at its cheapest store. Move items with the store buttons, then fill each trolley. Nothing is ordered — you check out on each store's site.</div></div>`;
+      <div class="note">Each item starts at its cheapest store. Move items with the store buttons, then fill each trolley.
+        Items already in a trolley are topped up to your list amount — never lowered or doubled — and anything else in the trolley is left alone. Nothing is ordered.</div>
+      <div class="actions"><button class="btn ghost small" data-act="checktrolleys" ${this._busy ? "disabled" : ""}>↻ Check trolleys</button></div></div>`;
 
     for (const c of chains) {
       const group = split.stores?.[c];
-      if (!group) continue;
+      const trolley = split.trolleys?.[c];
+      if (!group && !(trolley?.extras?.length)) continue;
       const info = CHAIN_INFO[c];
+      const groupItems = group?.items || [];
+      const inTrolley = trolley?.by_phrase || {};
       const carted = new Set(split.carted?.[c] || []);
-      const todo = group.items.filter((p) => !carted.has(p));
-      const rows = group.items.map((p) => {
+      // With a fresh trolley read, "to do" = not in the trolley; otherwise
+      // fall back to what we remember sending.
+      const todo = groupItems.filter((p) => (trolley?.by_phrase ? !(p in inTrolley) : !carted.has(p)));
+      const rows = groupItems.map((p) => {
         const it = byPhrase[p] || { item: p, stores: {} };
         const s = it.stores?.[c] || {};
         const moves = chains.filter((o) => o !== c && it.stores?.[o]?.found && it.stores[o].in_stock !== false)
@@ -496,24 +503,33 @@ class NzGroceryCard extends HTMLElement {
         const reset = it.assigned_by_you
           ? `<button class="btn ghost small" data-act="assign" data-phrase="${esc(p)}" data-chain="">↺ cheapest</button>` : "";
         return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
-          <div><div class="pname">${carted.has(p) ? "✓ " : ""}${esc(it.search_text || p)}${it.requested_size ? ` <span class="req">${esc(it.requested_size)}</span>` : ""}</div>
-            <div class="meta">${esc(s.name || "")}</div>
+          <div><div class="pname">${p in inTrolley || (!trolley?.by_phrase && carted.has(p)) ? "✓ " : ""}${esc(it.search_text || p)}${it.requested_size ? ` <span class="req">${esc(it.requested_size)}</span>` : ""}</div>
+            <div class="meta">${esc(s.name || "")}${p in inTrolley ? ` · <b>in trolley ×${qtyLabel(inTrolley[p])}</b>` : ""}</div>
             ${moves || reset ? `<div class="actions" style="margin-top:4px">${moves}${reset}</div>` : ""}</div>
           <div class="price">${money(s.line_total)}</div>
         </div>`;
       }).join("");
+      const extras = trolley?.extras || [];
+      const extrasHtml = extras.length
+        ? `<div class="note" style="margin-top:8px">Also in your ${info.name} trolley, not on the list (left alone):
+            ${extras.map((e) => `${esc(e.name)} ×${qtyLabel(Number(e.quantity) || 0)}`).join(", ")}</div>` : "";
+      const checked = trolley?.checked_at
+        ? `Trolley checked ${new Date(trolley.checked_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+        : trolley?.error ? "Couldn't read the trolley" : "Trolley not checked yet";
       html += `<div class="item">
         <div class="item-head">
           <span class="badge" style="background:${info.color};color:${info.ink}">${info.short}</span>
-          <div class="item-name">${info.name} · ${group.items.length} item${group.items.length === 1 ? "" : "s"}</div>
-          <div class="price" style="font-weight:600">${money(group.total)}</div>
+          <div class="item-name">${info.name} · ${groupItems.length} item${groupItems.length === 1 ? "" : "s"}</div>
+          <div class="price" style="font-weight:600">${money(group?.total)}</div>
         </div>
         ${rows}
-        <div class="actions">
-          ${todo.length
+        ${extrasHtml}
+        <div class="actions" style="align-items:center">
+          ${!groupItems.length ? "" : todo.length
             ? `<button class="btn" data-act="trolley" data-chain="${c}" ${this._busy ? "disabled" : ""}>Add ${todo.length} to ${info.name} trolley</button>`
             : `<span class="note">✓ All in your ${info.name} trolley</span>
-               <button class="btn ghost small" data-act="trolley" data-chain="${c}" data-again="1">Add again</button>`}
+               <button class="btn ghost small" data-act="trolley" data-chain="${c}" data-again="1">Top up amounts</button>`}
+          <span class="note" style="margin-left:auto">${checked}</span>
         </div>
       </div>`;
     }
@@ -536,6 +552,7 @@ class NzGroceryCard extends HTMLElement {
       el.addEventListener("click", () => {
         this._tab = el.dataset.tab;
         this._render();
+        if (this._tab === "cart") this._checkTrolleys(false);
       }));
     root.querySelectorAll("[data-act]").forEach((el) =>
       el.addEventListener("click", (ev) => {
@@ -610,6 +627,9 @@ class NzGroceryCard extends HTMLElement {
         case "build":
           await h.callService(DOMAIN, "build_cheapest_cart", {});
           break;
+        case "checktrolleys":
+          await this._checkTrolleys(true);
+          return;
         case "assign":
           await h.callService(DOMAIN, "assign_store", { phrase: d.phrase, chain: d.chain || null });
           break;
@@ -617,7 +637,8 @@ class NzGroceryCard extends HTMLElement {
           const split = this._attr(this._ids().list, "split");
           const carted = new Set(split?.carted?.[d.chain] || []);
           const all = split?.stores?.[d.chain]?.items || [];
-          const phrases = d.again ? all : all.filter((p) => !carted.has(p));
+          const known = split?.trolleys?.[d.chain]?.by_phrase;
+          const phrases = d.again ? all : all.filter((p) => (known ? !(p in known) : !carted.has(p)));
           if (!phrases.length) return;
           this._busy = true;
           this._render();
@@ -628,6 +649,9 @@ class NzGroceryCard extends HTMLElement {
             });
             const r = res?.response || {};
             const parts = [`${(r.added || []).length} added to ${CHAIN_INFO[d.chain].name}`];
+            if ((r.already || []).length) parts.push(`${r.already.length} already there`);
+            if ((r.compare_only || []).length) parts.push(`${r.compare_only.length} to add by hand`);
+            if ((r.added || []).some((a) => a.mode === "units" && String(a.product_id).includes("-KGM-"))) parts.push("loose items added as whole units");
             if ((r.skipped || []).length) parts.push(`${r.skipped.length} out of stock`);
             if ((r.errors || []).length) parts.push(`${r.errors.length} failed`);
             this._toast(parts.join(" · "));
@@ -647,6 +671,26 @@ class NzGroceryCard extends HTMLElement {
       this.dispatchEvent(new CustomEvent("hass-notification", {
         detail: { message: `Grocery Compare: ${err.message || err}` }, bubbles: true, composed: true,
       }));
+    }
+  }
+
+  /** Read the stores' trolleys — on demand, or when the Cart tab opens if
+   * the last read is over a minute old. */
+  async _checkTrolleys(force) {
+    const split = this._attr(this._ids().list, "split");
+    const times = Object.values(split?.trolleys || {}).map((t) => (t?.checked_at ? Date.parse(t.checked_at) : 0));
+    const fresh = times.length && Math.min(...times) > Date.now() - 60000;
+    if ((!force && fresh) || this._busy) return;
+    this._busy = true;
+    this._render();
+    try {
+      await this._hass.callService(DOMAIN, "check_trolleys", {});
+    } catch (err) {
+      console.error("[nz-grocery-card]", err);
+    } finally {
+      this._busy = false;
+      this._sig = "";
+      this._render();
     }
   }
 

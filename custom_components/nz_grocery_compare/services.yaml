@@ -263,8 +263,11 @@ assign_store:
 add_to_trolley:
   name: Add to store trolley
   description: >-
-    Add the items assigned to one store (or the listed items) to that store's
-    online trolley. Nothing is ordered — you check out on the store's site.
+    Top up one store's online trolley to your list amounts for the items
+    assigned to it (or the listed items). Reads the trolley first: an item
+    already there at or above your amount is left alone, nothing is ever
+    lowered or duplicated, and trolley items not on your list are untouched.
+    Nothing is ordered — you check out on the store's site.
   fields:
     chain:
       name: Store
@@ -278,3 +281,15 @@ add_to_trolley:
       required: false
       selector:
         object:
+
+check_trolleys:
+  name: Check trolleys
+  description: Read each store's online trolley so the card can show what's already in it.
+  fields:
+    chains:
+      name: Stores
+      required: false
+      selector:
+        select:
+          multiple: true
+          options: [woolworths, paknsave, newworld]
