@@ -355,7 +355,10 @@ class NzGroceryCard extends HTMLElement {
           <div class="rm">${esc([r.size, unitPrice(r)].filter(Boolean).join(" · "))}</div></div>
         <div class="rp">${chips}</div>
         <div>${added ? `<span class="note">Added ✓</span>`
-          : `<button class="btn small" data-act="addprod" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-found="${Object.keys(r.prices).join(",")}" data-name="${esc(this._listName(r))}">Add</button>`}</div>
+          : `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+              <button class="btn small" data-act="addprod" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-found="${Object.keys(r.prices).join(",")}" data-name="${esc(this._listName(r))}">${r.by_weight ? "Add kg" : "Add"}</button>
+              ${r.by_weight ? `<button class="btn small" data-act="addprod" data-each="1" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-found="${Object.keys(r.prices).join(",")}" data-name="${esc(r.name)}">Add each</button>` : ""}
+            </div>`}</div>
       </div>`;
     }).join("");
     return `<div class="results">${head}${body}</div>`;
@@ -633,6 +636,10 @@ class NzGroceryCard extends HTMLElement {
             chain: d.chain, product_id: d.pid, name: d.name,
             found_at: (d.found || d.chain).split(","),
           });
+          if (d.each) {
+            // Loose produce by count: switch to "each" straight away.
+            await h.callService(DOMAIN, "set_buy_mode", { item: d.name, mode: "each" });
+          }
           return;
         }
         case "remove":

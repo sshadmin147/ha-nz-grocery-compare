@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import math
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -711,7 +712,11 @@ class ShoppingListManager:
             matched = [
                 h for h in hits if name_satisfies(match_text, _item_name(h)) is not None
             ]
-            pool = rank(matched or hits, chain, requested)
+            # Strict matching can miss "white wash potato" → "White Washed
+            # Potatoes". Fall back to word overlap, never to the store's whole
+            # result list (which is how body wash and bleach turned up).
+            pool = matched or _word_overlap(match_text, hits)
+            pool = rank(pool, chain, requested)
             out[chain] = [describe(h, chain, requested) for h in pool[:limit]]
         return out
 
@@ -797,3 +802,29 @@ class ShoppingListManager:
             _LOGGER.warning(
                 "Could not read aliases from %s — starting with empty aliases", path
             )
+
+
+def _stems(text: str) -> list[str]:
+    words = [w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 3]
+    return [w[:5] if len(w) > 5 else w for w in words]
+
+
+def _word_overlap(query: str, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Hits sharing most of the query's words (prefix-matched, so potato ≈
+    potatoes, wash ≈ washed), best first. The last word — usually the thing
+    itself ("potato") — must be there."""
+    q = _stems(query)
+    if not q:
+        return []
+    head = q[-1]
+    scored = []
+    for idx, hit in enumerate(hits):
+        name = _stems(_item_name(hit))
+        def has(stem: str) -> bool:
+            return any(n.startswith(stem) or stem.startswith(n) for n in name)
+        if not has(head):
+            continue
+        score = sum(1 for w in q if has(w))
+        if score * 2 >= len(q):
+            scored.append((-score, idx, hit))
+    return [h for _, _, h in sorted(scored, key=lambda x: (x[0], x[1]))]

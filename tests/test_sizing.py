@@ -175,3 +175,16 @@ async def test_search_products_ranks_by_size_and_stores_nothing() -> None:
     assert [o["product_id"] for o in out[NW]] == ["2-EA-000", "1-EA-000"]
     assert out[NW][0]["size_match"] == "exact"
     assert mgr.shortlists == {}
+
+
+async def test_search_falls_back_to_word_overlap_not_everything() -> None:
+    hits = [
+        {"id": "a", "name": "Glow Lab White Body Wash", "unit": "900ml", "price_nzd": 17.99},
+        {"id": "b", "name": "White Washed Potatoes", "unit": "kg", "price_nzd": 4.49},
+        {"id": "c", "name": "Harpic White & Shine Bleach Gel", "unit": "450ml", "price_nzd": 3.49},
+        {"id": "d", "name": "Pams Washed White Potatoes", "unit": "4kg", "price_nzd": 13.99},
+    ]
+    out = await ShoppingListManager().search_products(
+        "White wash potato", {PS: FakeClient(search_results=hits)}
+    )
+    assert [o["product_id"] for o in out[PS]] == ["b", "d"]
