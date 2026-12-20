@@ -144,14 +144,19 @@ class ShoppingListManager:
         self._map = product_map
 
     @staticmethod
-    async def get_list_items(hass: HomeAssistant) -> list[str]:
+    async def get_list_items(hass: HomeAssistant) -> list[str] | None:
         """Return pending item phrases from todo.shopping_list.
 
         Todo entities only expose an item *count* as state — the items
         themselves must be fetched via the todo.get_items service.
+
+        Returns None (not []) while the list isn't loaded yet — at startup the
+        todo entity can appear after us, and treating that as "empty list" once
+        wiped every saved quantity.
         """
-        if hass.states.get("todo.shopping_list") is None:
-            return []
+        state = hass.states.get("todo.shopping_list")
+        if state is None or state.state in ("unavailable", "unknown"):
+            return None
         result = await hass.services.async_call(
             "todo",
             "get_items",

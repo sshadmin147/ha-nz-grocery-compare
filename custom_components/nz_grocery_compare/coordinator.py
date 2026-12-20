@@ -336,6 +336,10 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.resolver.async_load_aliases(self.hass)
         await self._cookies.async_load()
         await self.product_map.async_load()
+        self.quantities = await self._qty_store.async_load() or {}
+        self.store_choice = await self._choice_store.async_load() or {}
+        self.carted = await self._carted_store.async_load() or {}
+        self._qty_loaded = True
         saved = await self._snapshot_store.async_load() or {}
         self._resolution_cache = {
             p: (row[0], float(row[1]))
@@ -621,6 +625,12 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         error un-caught so the caller can recover and retry."""
         now = time.time()
         phrases = await self.resolver.get_list_items(self.hass)
+        if phrases is None:
+            # The shopping list isn't loaded yet. Keep what we had; above all,
+            # don't prune quantities/choices against an "empty" list.
+            if self.data:
+                return dict(self.data)
+            raise UpdateFailed("Shopping list not available yet")
         stale = [
             p for p in phrases
             if p not in self._resolution_cache
@@ -644,9 +654,12 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
-        await self._prune_quantities(live)
-        await self._prune_store_choice(live)
-        self.resolver.prune_shortlists(live)
+        if live:
+            # Only tidy up against a real, non-empty list: an item ticked off
+            # and re-added later keeps its quantity and store choice.
+            await self._prune_quantities(live)
+            await self._prune_store_choice(live)
+            self.resolver.prune_shortlists(live)
         basket_totals = self._compute_basket_totals(prices)
         if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
             self._specials_cache = (await self._fetch_specials_alerts(), now)

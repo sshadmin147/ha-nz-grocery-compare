@@ -16,6 +16,7 @@ from homeassistant.helpers.event import (
     async_track_time_change,
     async_track_time_interval,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .addon import addon_available, async_ensure_addon_running
@@ -221,9 +222,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
     # Assistant's start; the card shows the last saved prices meanwhile.
     await coordinator.async_load_local()
     entry.runtime_data = coordinator
-    entry.async_create_background_task(
-        hass, coordinator.async_start(), f"{DOMAIN}_start"
-    )
+    # Wait for Home Assistant to finish starting, so the shopping list (and
+    # everything else) is loaded before the first refresh reads it.
+    async def _start(_hass: HomeAssistant) -> None:
+        entry.async_create_background_task(
+            hass, coordinator.async_start(), f"{DOMAIN}_start"
+        )
+
+    entry.async_on_unload(async_at_started(hass, _start))
 
     async def _on_shopping_list_updated(event) -> None:
         await coordinator.async_request_refresh()
