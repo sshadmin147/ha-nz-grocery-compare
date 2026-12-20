@@ -38,6 +38,9 @@ _LOGGER = logging.getLogger(__name__)
 
 _ALIASES_FILENAME = "nz_grocery_compare_aliases.json"
 
+# Alias value meaning "don't buy this item at this store" — no guessing.
+NOT_AT_STORE = "-"
+
 
 def _item_name(item: dict[str, Any]) -> str:
     return item.get("name") or item.get("title") or item.get("productName") or ""
@@ -180,6 +183,8 @@ class ShoppingListManager:
 
         # Tier 1: pinned alias — an explicit user override, always wins.
         alias = self._aliases.get(chain, {}).get(phrase_lower)
+        if alias == NOT_AT_STORE:
+            return None
         if alias is not None and alias not in exclude:
             return _resolution(alias, "high", "alias")
 
@@ -524,6 +529,7 @@ class ShoppingListManager:
         clients: dict[str, GroceryClient] | None = None,
         primary_chain: str | None = None,
         exclude: dict[str, dict[str, set[str]]] | None = None,
+        phrases: list[str] | None = None,
     ) -> dict[str, dict[str, dict[str, Any] | None]]:
         """Resolve every pending list item for every enabled chain.
 
@@ -539,7 +545,8 @@ class ShoppingListManager:
         Returns `{phrase: {chain: resolution | None}}`, where resolution is
         `{product_id, confidence, reason}`.
         """
-        phrases = await self.get_list_items(hass)
+        if phrases is None:
+            phrases = await self.get_list_items(hass)
         if not phrases:
             return {}
 
@@ -557,9 +564,12 @@ class ShoppingListManager:
                 for chain in clients
             }
 
+            # Stores you've ruled out for this item are never searched.
+            blocked = {c for c in clients if self.not_at_store(phrase, c)}
+
             anchor_gtin = None
             primary_anchor = None
-            if primary is not None:
+            if primary is not None and primary not in blocked:
                 primary_client = clients[primary]
                 if per_chain[primary] is None:
                     per_chain[primary] = await self._resolve_with_client(
@@ -575,7 +585,7 @@ class ShoppingListManager:
                         primary_anchor = self._anchor_from_detail(detail)
 
             for chain, client in clients.items():
-                if chain == primary or per_chain[chain] is not None:
+                if chain == primary or chain in blocked or per_chain[chain] is not None:
                     continue
                 chain_skip = skip.get(chain)
                 resolved = None
@@ -727,6 +737,12 @@ class ShoppingListManager:
 
     def has_alias(self, phrase: str, chain: str) -> bool:
         return phrase.lower() in self._aliases.get(chain, {})
+
+    def alias_for(self, phrase: str, chain: str) -> str | None:
+        return self._aliases.get(chain, {}).get(phrase.lower())
+
+    def not_at_store(self, phrase: str, chain: str) -> bool:
+        return self.alias_for(phrase, chain) == NOT_AT_STORE
 
     def unpin_alias(self, phrase: str, chain: str | None = None) -> None:
         """Drop a pin on one chain, or on every chain when `chain` is None."""

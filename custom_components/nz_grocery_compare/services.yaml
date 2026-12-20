@@ -231,6 +231,14 @@ add_product:
       required: true
       selector:
         text:
+    found_at:
+      name: Found at
+      description: Stores the product was found at; it's marked "not at this store" everywhere else.
+      required: false
+      selector:
+        select:
+          multiple: true
+          options: [woolworths, paknsave, newworld]
     quantity:
       name: Quantity
       required: false
@@ -293,3 +301,26 @@ check_trolleys:
         select:
           multiple: true
           options: [woolworths, paknsave, newworld]
+
+set_store_availability:
+  name: Buy at this store?
+  description: >-
+    Mark a list item as not bought at a store (nothing is matched or priced
+    there), or allow it again.
+  fields:
+    phrase:
+      name: Phrase
+      required: true
+      selector:
+        text:
+    chain:
+      name: Store
+      required: true
+      selector:
+        select:
+          options: [woolworths, paknsave, newworld]
+    available:
+      name: Buy here
+      required: true
+      selector:
+        boolean:

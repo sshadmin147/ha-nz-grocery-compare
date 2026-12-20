@@ -54,3 +54,27 @@ def test_manual_choice_wins_when_buyable() -> None:
 def test_out_of_stock_is_not_assigned() -> None:
     prices = {"milk": {"paknsave": _p(3.0, in_stock=False), "newworld": _p(3.5)}}
     assert _Stub(prices).assigned_store("milk") == "newworld"
+
+
+async def test_not_at_store_is_never_searched() -> None:
+    from custom_components.nz_grocery_compare.resolver import (
+        NOT_AT_STORE,
+        ShoppingListManager,
+    )
+
+    from .conftest import FakeClient
+
+    mgr = ShoppingListManager()
+    mgr.pin_alias("Medallion Middle Bacon 800g", "newworld", "2-EA-000")
+    mgr.pin_alias("Medallion Middle Bacon 800g", "paknsave", NOT_AT_STORE)
+    ps = FakeClient(search_results=[{"id": "X", "name": "Middle Bacon", "price_nzd": 5}])
+    nw = FakeClient()
+    out = await mgr.resolve_all(
+        None, clients={"paknsave": ps, "newworld": nw}, primary_chain="paknsave",
+        phrases=["Medallion Middle Bacon 800g"],
+    )
+    row = out["Medallion Middle Bacon 800g"]
+    assert row["paknsave"] is None
+    assert row["newworld"]["product_id"] == "2-EA-000"
+    assert ps.searched == [] and ps.barcode_searched == []
+    assert mgr.not_at_store("medallion middle bacon 800g", "paknsave")

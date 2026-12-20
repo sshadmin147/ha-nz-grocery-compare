@@ -146,6 +146,8 @@ class NzGroceryCard extends HTMLElement {
     this._results = null; // {chain: [option]} from search_products
     this._searching = false;
     this._added = new Set();
+    this._pending = []; // items just added, shown until the list catches up
+    this._skip = new Set(); // "chain|phrase" left out of the next trolley send
   }
 
   setConfig(config) {
@@ -299,11 +301,15 @@ class NzGroceryCard extends HTMLElement {
         <input id="add" placeholder="Search products, e.g. middle bacon 800g" enterkeyhint="search">
         <button class="btn" data-act="find">Search</button>
       </div>${this._resultsPanel(chains)}`;
-    if (!items.length) {
+    if (!items.length && !this._pending.length) {
       return add + `<div class="empty">The list is empty. Add a size to an item
         (800g, 2L, 12pk) and it'll match that size at each store.</div>`;
     }
-    return add + items.map((item) => this._item(item, chains)).join("");
+    const have = new Set(items.map((i) => i.item.toLowerCase()));
+    this._pending = this._pending.filter((p) => !have.has(p.toLowerCase()));
+    const pending = this._pending.map((p) => `<div class="item"><div class="item-head">
+        <div class="item-name">${esc(p)}</div><span class="note">Pricing…</span></div></div>`).join("");
+    return add + pending + items.map((item) => this._item(item, chains)).join("");
   }
 
   /** Search results, merged so PAK'nSAVE and New World (same product IDs)
@@ -343,7 +349,7 @@ class NzGroceryCard extends HTMLElement {
           <div class="rm">${esc([r.size, unitPrice(r)].filter(Boolean).join(" · "))}</div></div>
         <div class="rp">${chips}</div>
         <div>${added ? `<span class="note">Added ✓</span>`
-          : `<button class="btn small" data-act="addprod" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-name="${esc(this._listName(r))}">Add</button>`}</div>
+          : `<button class="btn small" data-act="addprod" data-chain="${r.chain}" data-pid="${esc(r.product_id)}" data-found="${Object.keys(r.prices).join(",")}" data-name="${esc(this._listName(r))}">Add</button>`}</div>
       </div>`;
     }).join("");
     return `<div class="results">${head}${body}</div>`;
@@ -366,6 +372,11 @@ class NzGroceryCard extends HTMLElement {
       const s = item.stores?.[c] || {};
       const info = CHAIN_INFO[c];
       const badge = `<span class="badge" style="background:${info.color};color:${info.ink}">${info.short}</span>`;
+      if (s.not_here) {
+        return `<div class="row">${badge}
+          <div class="missing">Not buying at ${info.name}</div>
+          <div><button class="btn ghost small" data-act="avail" data-phrase="${esc(phrase)}" data-chain="${c}" data-on="1">Undo</button></div></div>`;
+      }
       if (!s.found) {
         return `<div class="row">${badge}
           <div class="missing">Not stocked or not found ·
@@ -386,8 +397,11 @@ class NzGroceryCard extends HTMLElement {
       const showShelf = typeof s.price_nzd === "number" && s.line_total !== s.price_nzd;
       return `<div class="row">${badge}
         <div><div class="pname">${name} ${flags.join(" ")}</div><div class="meta">${esc(meta)}</div></div>
-        <div class="price ${isBest ? "best" : ""}">${money(s.line_total)}
-          ${showShelf ? `<small>${money(s.price_nzd)}${s.by_weight ? "/kg" : " ea"}</small>` : ""}</div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="price ${isBest ? "best" : ""}">${money(s.line_total)}
+            ${showShelf ? `<small>${money(s.price_nzd)}${s.by_weight ? "/kg" : " ea"}</small>` : ""}</div>
+          <button class="icon" title="Don't buy this at ${info.name}" data-act="avail" data-phrase="${esc(phrase)}" data-chain="${c}" data-on="">✕</button>
+        </div>
       </div>`;
     });
 
@@ -480,7 +494,7 @@ class NzGroceryCard extends HTMLElement {
         : ` — no saving over one shop at ${CHAIN_INFO[split.best_single].name}`;
     }
     html += `<div class="cart"><div>${summary}</div>
-      <div class="note">Each item starts at its cheapest store. Move items with the store buttons, then fill each trolley.
+      <div class="note">Each item starts at its cheapest store. Move items with the store buttons, untick anything you don't want sent, then fill each trolley.
         Items already in a trolley are topped up to your list amount — never lowered or doubled — and anything else in the trolley is left alone. Nothing is ordered.</div>
       <div class="actions"><button class="btn ghost small" data-act="checktrolleys" ${this._busy ? "disabled" : ""}>↻ Check trolleys</button></div></div>`;
 
@@ -494,7 +508,8 @@ class NzGroceryCard extends HTMLElement {
       const carted = new Set(split.carted?.[c] || []);
       // With a fresh trolley read, "to do" = not in the trolley; otherwise
       // fall back to what we remember sending.
-      const todo = groupItems.filter((p) => (trolley?.by_phrase ? !(p in inTrolley) : !carted.has(p)));
+      const todo = groupItems.filter((p) => (trolley?.by_phrase ? !(p in inTrolley) : !carted.has(p))
+        && !this._skip.has(`${c}|${p}`));
       const rows = groupItems.map((p) => {
         const it = byPhrase[p] || { item: p, stores: {} };
         const s = it.stores?.[c] || {};
@@ -502,8 +517,11 @@ class NzGroceryCard extends HTMLElement {
           .map((o) => `<button class="btn ghost small" data-act="assign" data-phrase="${esc(p)}" data-chain="${o}">→ ${CHAIN_INFO[o].short} ${money(it.stores[o].line_total)}</button>`).join("");
         const reset = it.assigned_by_you
           ? `<button class="btn ghost small" data-act="assign" data-phrase="${esc(p)}" data-chain="">↺ cheapest</button>` : "";
-        return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
-          <div><div class="pname">${p in inTrolley || (!trolley?.by_phrase && carted.has(p)) ? "✓ " : ""}${esc(it.search_text || p)}${it.requested_size ? ` <span class="req">${esc(it.requested_size)}</span>` : ""}</div>
+        const ticked = !this._skip.has(`${c}|${p}`);
+        return `<div class="row" style="grid-template-columns:28px minmax(0,1fr) auto">
+          <input type="checkbox" ${ticked ? "checked" : ""} data-act="tick" data-chain="${c}" data-phrase="${esc(p)}"
+            style="width:20px;height:20px;accent-color:var(--primary-color)" aria-label="Send to ${info.name} trolley">
+          <div style="${ticked ? "" : "opacity:.5"}"><div class="pname">${p in inTrolley || (!trolley?.by_phrase && carted.has(p)) ? "✓ " : ""}${esc(it.search_text || p)}${it.requested_size ? ` <span class="req">${esc(it.requested_size)}</span>` : ""}</div>
             <div class="meta">${esc(s.name || "")}${p in inTrolley ? ` · <b>in trolley ×${qtyLabel(inTrolley[p])}</b>` : ""}</div>
             ${moves || reset ? `<div class="actions" style="margin-top:4px">${moves}${reset}</div>` : ""}</div>
           <div class="price">${money(s.line_total)}</div>
@@ -525,7 +543,9 @@ class NzGroceryCard extends HTMLElement {
         ${rows}
         ${extrasHtml}
         <div class="actions" style="align-items:center">
-          ${!groupItems.length ? "" : todo.length
+          ${!groupItems.length ? "" : !todo.length && groupItems.some((p) => this._skip.has(`${c}|${p}`) && !(p in inTrolley))
+            ? `<span class="note">Nothing ticked to send</span>`
+            : todo.length
             ? `<button class="btn" data-act="trolley" data-chain="${c}" ${this._busy ? "disabled" : ""}>Add ${todo.length} to ${info.name} trolley</button>`
             : `<span class="note">✓ All in your ${info.name} trolley</span>
                <button class="btn ghost small" data-act="trolley" data-chain="${c}" data-again="1">Top up amounts</button>`}
@@ -577,6 +597,7 @@ class NzGroceryCard extends HTMLElement {
         }
         case "addtext": {
           if (!this._query) return;
+          this._pending.push(this._query);
           await h.callService("todo", "add_item", { item: this._query }, { entity_id: TODO });
           this._clearSearch();
           return;
@@ -587,8 +608,11 @@ class NzGroceryCard extends HTMLElement {
         case "addprod": {
           this._added.add(`${d.chain}:${d.pid}`);
           this._render();
+          this._pending.push(d.name);
+          this._render();
           await h.callService(DOMAIN, "add_product", {
             chain: d.chain, product_id: d.pid, name: d.name,
+            found_at: (d.found || d.chain).split(","),
           });
           return;
         }
@@ -630,6 +654,18 @@ class NzGroceryCard extends HTMLElement {
         case "checktrolleys":
           await this._checkTrolleys(true);
           return;
+        case "avail":
+          await h.callService(DOMAIN, "set_store_availability", {
+            phrase: d.phrase, chain: d.chain, available: !!d.on,
+          });
+          break;
+        case "tick": {
+          const key = `${d.chain}|${d.phrase}`;
+          if (this._skip.has(key)) this._skip.delete(key);
+          else this._skip.add(key);
+          this._render();
+          return;
+        }
         case "assign":
           await h.callService(DOMAIN, "assign_store", { phrase: d.phrase, chain: d.chain || null });
           break;
@@ -638,7 +674,8 @@ class NzGroceryCard extends HTMLElement {
           const carted = new Set(split?.carted?.[d.chain] || []);
           const all = split?.stores?.[d.chain]?.items || [];
           const known = split?.trolleys?.[d.chain]?.by_phrase;
-          const phrases = d.again ? all : all.filter((p) => (known ? !(p in known) : !carted.has(p)));
+          const chosen = all.filter((p) => !this._skip.has(`${d.chain}|${p}`));
+          const phrases = d.again ? chosen : chosen.filter((p) => (known ? !(p in known) : !carted.has(p)));
           if (!phrases.length) return;
           this._busy = true;
           this._render();

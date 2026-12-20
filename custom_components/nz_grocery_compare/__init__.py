@@ -110,6 +110,17 @@ _ADD_PRODUCT_SCHEMA = vol.Schema(
         vol.Optional("quantity", default=1): vol.All(
             vol.Coerce(float), vol.Range(min=0.1, max=99)
         ),
+        # Stores the search found it at; every other store is marked "not
+        # here". Omit to lock at `chain` (and its Foodstuffs sibling) only.
+        vol.Optional("found_at"): [vol.In(ALL_CHAINS)],
+    }
+)
+
+_STORE_AVAILABILITY_SCHEMA = vol.Schema(
+    {
+        vol.Required("phrase"): str,
+        vol.Required("chain"): vol.In(ALL_CHAINS),
+        vol.Required("available"): bool,
     }
 )
 
@@ -366,6 +377,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
     async def handle_approve_resolution(call: ServiceCall) -> None:
         """Promote a low-confidence resolution to high and learn the phrase."""
         phrase = call.data["phrase"]
+        coordinator.forget_resolution(phrase)
         chain = call.data["chain"]
         prices = (coordinator.data or {}).get("prices", {})
         entry = (prices.get(phrase) or {}).get(chain)
@@ -412,6 +424,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         await coordinator.async_rebuild_map()
 
     async def handle_pin_alias(call: ServiceCall) -> None:
+        coordinator.forget_resolution(call.data["phrase"])
         coordinator.resolver.pin_alias(
             call.data["phrase"],
             call.data["chain"],
@@ -475,7 +488,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
     async def handle_add_product(call: ServiceCall) -> dict:
         item = await coordinator.async_add_product(
             call.data["chain"], call.data["product_id"], call.data["name"],
-            call.data["quantity"],
+            call.data["quantity"], call.data.get("found_at"),
         )
         return {"item": item}
 
@@ -522,6 +535,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
 
     hass.services.async_register(
         DOMAIN, "assign_store", handle_assign_store, schema=_ASSIGN_STORE_SCHEMA,
+    )
+    async def handle_store_availability(call: ServiceCall) -> None:
+        await coordinator.async_set_store_availability(
+            call.data["phrase"], call.data["chain"], call.data["available"]
+        )
+
+    hass.services.async_register(
+        DOMAIN, "set_store_availability", handle_store_availability,
+        schema=_STORE_AVAILABILITY_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN, "check_trolleys", handle_check_trolleys,
@@ -581,6 +603,7 @@ async def async_unload_entry(
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
         "search_products", "add_product", "assign_store", "add_to_trolley", "check_trolleys",
+        "set_store_availability",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

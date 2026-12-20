@@ -142,7 +142,9 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
                     **(entry or {}),
                     "found": bool(entry),
                     "line_total": self.coordinator.line_total(phrase, entry),
-                    "locked": resolver.has_alias(phrase, chain),
+                    "locked": resolver.has_alias(phrase, chain)
+                    and not resolver.not_at_store(phrase, chain),
+                    "not_here": resolver.not_at_store(phrase, chain),
                     "search_url": search_url(chain, requested.text or phrase),
                 }
             items.append(row)

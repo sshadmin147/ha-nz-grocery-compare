@@ -3,12 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import time
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -32,11 +34,14 @@ from .cookie_store import CookieJar, CookieStore
 from .foodstuffs import FoodstuffsClient, FoodstuffsCookieExpiredError
 from .login_client import InvalidCredentialsError, LoginClient, LoginError
 from .product_map import ProductMap
-from .resolver import ShoppingListManager
+from .resolver import NOT_AT_STORE, ShoppingListManager
 from .sizing import describe, line_cost, parse_request
 from .woolworths import CookieExpiredError, WoolworthsClient, present_name
 
 _LOGGER = logging.getLogger(__name__)
+
+RESOLUTION_TTL = 6 * 3600  # re-match each item at least this often (s)
+SPECIALS_TTL = 3600  # specials change weekly; an hour is plenty (s)
 
 # Minimum gap between browser logins for one chain. Guards against a re-login
 # storm: a fresh Club+ login invalidates the previous session, so hammering
@@ -64,7 +69,18 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER,
             name=DOMAIN,
             update_interval=timedelta(hours=24),
+            # List edits should show within a couple of seconds, not after the
+            # default 10 s cooldown.
+            request_refresh_debouncer=Debouncer(
+                hass, _LOGGER, cooldown=1.5, immediate=True
+            ),
         )
+        # {phrase: (resolution per chain, resolved_at)} — matching is the slow
+        # part (searches, detail and barcode look-ups per item), so a phrase is
+        # only re-matched when it's new, its pick changed, or it's 6 h old.
+        # Prices are still fetched fresh every refresh (one batch per store).
+        self._resolution_cache: dict[str, tuple[dict[str, Any], float]] = {}
+        self._specials_cache: tuple[list[dict[str, Any]], float] | None = None
         self.entry = entry
 
         self.login_client = LoginClient(
@@ -342,6 +358,10 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.hass.async_create_task(self._seed_product_map())
 
     async def async_rebuild_map(self) -> None:
+        self.forget_resolution()
+        await self._async_rebuild_map_inner()
+
+    async def _async_rebuild_map_inner(self) -> None:
         """On-demand map rebuild (service handler)."""
         _LOGGER.info("ProductMap: on-demand rebuild requested")
         await self._seed_product_map()
@@ -567,18 +587,38 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _fetch_once(self) -> dict[str, Any]:
         """One resolve+price+specials pass. Raises the chain's cookie-expiry
         error un-caught so the caller can recover and retry."""
-        resolved = await self.resolver.resolve_all(
-            self.hass,
-            clients=self._live_clients(),
-            primary_chain=self._primary_chain(),
-        )
+        now = time.monotonic()
+        phrases = await self.resolver.get_list_items(self.hass)
+        stale = [
+            p for p in phrases
+            if p not in self._resolution_cache
+            or now - self._resolution_cache[p][1] > RESOLUTION_TTL
+        ]
+        fresh: dict[str, Any] = {}
+        if stale:
+            fresh = await self.resolver.resolve_all(
+                self.hass,
+                clients=self._live_clients(),
+                primary_chain=self._primary_chain(),
+                phrases=stale,
+            )
+            for phrase, per_chain in fresh.items():
+                self._resolution_cache[phrase] = (per_chain, now)
+        live = set(phrases)
+        for phrase in set(self._resolution_cache) - live:
+            del self._resolution_cache[phrase]
+        resolved = {p: dict(self._resolution_cache[p][0]) for p in phrases
+                    if p in self._resolution_cache}
+
         prices = await self._fetch_prices(resolved)
         prices = await self._substitute_out_of_stock(resolved, prices)
-        await self._prune_quantities(set(resolved))
-        await self._prune_store_choice(set(resolved))
-        self.resolver.prune_shortlists(set(resolved))
+        await self._prune_quantities(live)
+        await self._prune_store_choice(live)
+        self.resolver.prune_shortlists(live)
         basket_totals = self._compute_basket_totals(prices)
-        specials_alerts = await self._fetch_specials_alerts()
+        if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
+            self._specials_cache = (await self._fetch_specials_alerts(), now)
+        specials_alerts = self._specials_cache[0]
         return {
             "resolved": resolved,
             "prices": prices,
@@ -762,6 +802,10 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         exclude: dict[str, dict[str, set[str]]] = {}
         for phrase, chain_data in prices.items():
             for chain, item in chain_data.items():
+                # Something you chose stays chosen: show it out of stock rather
+                # than quietly swapping in a different (often wrong) product.
+                if self.resolver.has_alias(phrase, chain):
+                    continue
                 if self._is_unavailable(item):
                     exclude.setdefault(phrase, {}).setdefault(chain, set()).add(
                         item["product_id"]
@@ -774,6 +818,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             clients=self._live_clients(),
             primary_chain=self._primary_chain(),
             exclude=exclude,
+            phrases=list(exclude),
         )
         prices2 = await self._fetch_prices(resolved2)
 
@@ -783,6 +828,9 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if new_item is not None:
                     resolved[phrase][chain] = resolved2[phrase][chain]
                     prices[phrase][chain] = new_item
+                    cached = self._resolution_cache.get(phrase)
+                    if cached:
+                        cached[0][chain] = resolved2[phrase][chain]
         return prices
 
     def quantity_for(self, phrase: str) -> float:
@@ -1036,11 +1084,36 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             })
         return options
 
+    def forget_resolution(self, phrase: str | None = None) -> None:
+        """Make the next refresh re-match one phrase (or everything)."""
+        if phrase is None:
+            self._resolution_cache.clear()
+        else:
+            self._resolution_cache.pop(phrase, None)
+
+    async def async_set_store_availability(
+        self, phrase: str, chain: str, available: bool
+    ) -> None:
+        """Mark an item as not bought at a store (or undo that)."""
+        self.forget_resolution(phrase)
+        if available:
+            if self.resolver.alias_for(phrase, chain) == NOT_AT_STORE:
+                self.resolver.unpin_alias(phrase, chain)
+        else:
+            self.resolver.pin_alias(phrase, chain, NOT_AT_STORE)
+        await self.resolver.async_save_aliases(self.hass)
+        await self.async_request_refresh()
+
     async def async_search_products(self, query: str) -> dict[str, Any]:
         return await self.resolver.search_products(query, self._live_clients())
 
     async def async_add_product(
-        self, chain: str, product_id: str, name: str, quantity: float = 1
+        self,
+        chain: str,
+        product_id: str,
+        name: str,
+        quantity: float = 1,
+        found_at: list[str] | None = None,
     ) -> str:
         """Put a specific product on the shopping list, already locked in.
 
@@ -1056,7 +1129,19 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if quantity and quantity != 1:
             self.quantities[phrase] = quantity
             await self._qty_store.async_save(self.quantities)
-        await self.async_select_product(phrase, chain, product_id)
+        self.forget_resolution(phrase)
+        if found_at is not None:
+            # Lock it exactly where the search found it, and mark every other
+            # store "not here" so nothing gets guessed for them.
+            for store in self.active_chains:
+                if store in found_at:
+                    self.resolver.pin_alias(phrase, store, product_id)
+                elif not self.resolver.has_alias(phrase, store):
+                    self.resolver.pin_alias(phrase, store, NOT_AT_STORE)
+            await self.resolver.async_save_aliases(self.hass)
+            await self.async_request_refresh()
+        else:
+            await self.async_select_product(phrase, chain, product_id)
         return phrase
 
     async def async_select_product(
@@ -1069,6 +1154,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         other store doesn't stock it, that store shows "not stocked" rather
         than guessing a different product.
         """
+        self.forget_resolution(phrase)
         self.resolver.pin_alias(phrase, chain, product_id)
         if chain in FOODSTUFFS_CHAINS:
             for other in FOODSTUFFS_CHAINS - {chain}:
@@ -1081,6 +1167,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_clear_selection(self, phrase: str, chain: str | None) -> None:
         """Forget a locked product so matching runs again."""
+        self.forget_resolution(phrase)
         self.resolver.unpin_alias(phrase, chain)
         await self.resolver.async_save_aliases(self.hass)
         await self.async_request_refresh()
