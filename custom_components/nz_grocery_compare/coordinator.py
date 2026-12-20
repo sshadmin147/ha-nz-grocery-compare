@@ -81,6 +81,11 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Prices are still fetched fresh every refresh (one batch per store).
         self._resolution_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._specials_cache: tuple[list[dict[str, Any]], float] | None = None
+        # Last good data + matches, so a restart shows prices straight away and
+        # doesn't re-match every item.
+        self._snapshot_store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.snapshot.{entry.entry_id}"
+        )
         self.entry = entry
 
         self.login_client = LoginClient(
@@ -321,26 +326,53 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         await self.product_map.seed_from_history(primary, primary_client, clients)
 
-    async def _async_setup(self) -> None:
-        """Warm resolver caches, seed cookies, and load persisted aliases."""
+    async def async_load_local(self) -> None:
+        """Load what's on disk: aliases, cookies, product map, past matches,
+        and the last good data so the card has something to show at once.
+
+        Quick (local files only), so setup can await it without holding up
+        Home Assistant's start.
+        """
         await self.resolver.async_load_aliases(self.hass)
         await self._cookies.async_load()
         await self.product_map.async_load()
+        saved = await self._snapshot_store.async_load() or {}
+        self._resolution_cache = {
+            p: (row[0], float(row[1]))
+            for p, row in (saved.get("resolutions") or {}).items()
+            if isinstance(row, list) and len(row) == 2
+        }
+        if saved.get("data"):
+            self.data = saved["data"]
 
-        # A chain that can't log in here must not stop the integration from
-        # loading. Raising out of _async_setup becomes ConfigEntryNotReady,
-        # which costs every entity — including the chains that were fine.
-        # Degrade the bad chain and carry on; the next tick retries it.
-        for chain in self._build_clients():
+    async def async_start(self) -> None:
+        """Everything slow, run in the background after setup has returned:
+        supermarket logins (in parallel), then the first refresh."""
+        await self._async_login_all()
+        await self.async_refresh()
+
+    async def _async_login_all(self) -> None:
+        # A chain that can't log in must not stop the others: degrade it and
+        # carry on; the next refresh retries it. Chains log in in parallel —
+        # a headless-browser login is ~15 s each.
+        async def one(chain: str) -> None:
             try:
                 await self._restore_or_login(chain)
             except UpdateFailed as err:
                 self._degrade(chain, f"could not log in at startup: {err}")
+            except Exception as err:  # noqa: BLE001
+                self._degrade(chain, f"login error at startup: {err}")
+
+        await asyncio.gather(*(one(chain) for chain in self._build_clients()))
 
         # Seed the barcode map in the background so it doesn't delay startup.
         # The map supersedes the old per-chain "usuals" cache — no separate
         # load_usual step is needed here any more.
-        self.hass.async_create_task(self._seed_product_map())
+        # It's idempotent, so only needed when the map is empty — the weekly
+        # rebuild keeps it current; re-seeding on every restart cost ~20 s of
+        # product look-ups competing with the first refresh.
+        if self.product_map.size == 0:
+            self.hass.async_create_task(self._seed_product_map())
 
         # Weekly map rebuild — keeps the map current as purchase history drifts.
         # _seed_product_map is idempotent: new items are added, existing entries
@@ -587,7 +619,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _fetch_once(self) -> dict[str, Any]:
         """One resolve+price+specials pass. Raises the chain's cookie-expiry
         error un-caught so the caller can recover and retry."""
-        now = time.monotonic()
+        now = time.time()
         phrases = await self.resolver.get_list_items(self.hass)
         stale = [
             p for p in phrases
@@ -619,6 +651,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._specials_cache is None or now - self._specials_cache[1] > SPECIALS_TTL:
             self._specials_cache = (await self._fetch_specials_alerts(), now)
         specials_alerts = self._specials_cache[0]
+        self._snapshot_store.async_delay_save(self._snapshot, 5)
         return {
             "resolved": resolved,
             "prices": prices,
@@ -1083,6 +1116,14 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "shortlists": _copy_shortlists(self.resolver.shortlists),
             })
         return options
+
+    def _snapshot(self) -> dict[str, Any]:
+        return {
+            "resolutions": {
+                p: [row, at] for p, (row, at) in self._resolution_cache.items()
+            },
+            "data": self.data or {},
+        }
 
     def forget_resolution(self, phrase: str | None = None) -> None:
         """Make the next refresh re-match one phrase (or everything)."""

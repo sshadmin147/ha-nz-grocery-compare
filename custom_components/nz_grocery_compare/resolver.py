@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _ALIASES_FILENAME = "nz_grocery_compare_aliases.json"
+
+RESOLVE_CONCURRENCY = 3
 
 # Alias value meaning "don't buy this item at this store" — no guessing.
 NOT_AT_STORE = "-"
@@ -555,7 +558,15 @@ class ShoppingListManager:
         exclude = exclude or {}
         result: dict[str, dict[str, dict[str, Any] | None]] = {}
 
-        for phrase in phrases:
+        # Items are matched a few at a time rather than one after another: each
+        # can take several network round-trips (search, detail, barcode).
+        sem = asyncio.Semaphore(RESOLVE_CONCURRENCY)
+
+        async def one(phrase: str) -> None:
+            async with sem:
+                await _resolve_phrase(phrase)
+
+        async def _resolve_phrase(phrase: str) -> None:
             skip = exclude.get(phrase, {})
 
             # Tier 1/2 first, for every chain — cheap, no network.
@@ -613,7 +624,9 @@ class ShoppingListManager:
 
             result[phrase] = per_chain
 
-        return result
+        await asyncio.gather(*(one(p) for p in phrases))
+        # Keep list order.
+        return {p: result[p] for p in phrases if p in result}
 
     @staticmethod
     async def _primary_detail(

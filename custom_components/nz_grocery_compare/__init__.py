@@ -216,8 +216,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         raise ConfigEntryNotReady(f"Login add-on not ready: {err}") from err
 
     coordinator = NzGroceryCoordinator(hass, entry, addon_url, addon_token)
-    await coordinator.async_config_entry_first_refresh()
+    # Only local files here. Logins and the first price refresh take up to a
+    # minute, so they run in the background and never hold up Home
+    # Assistant's start; the card shows the last saved prices meanwhile.
+    await coordinator.async_load_local()
     entry.runtime_data = coordinator
+    entry.async_create_background_task(
+        hass, coordinator.async_start(), f"{DOMAIN}_start"
+    )
 
     async def _on_shopping_list_updated(event) -> None:
         await coordinator.async_request_refresh()
