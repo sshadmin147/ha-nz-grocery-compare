@@ -26,7 +26,10 @@ It's a fork of [Basket Brain](https://github.com/letitbe-dull/basket-brain) by
 - **Add the size you want**: `middle bacon 800g`, `milk 2L`, `eggs 12pk`. The size is
   used to pick the right pack, and it's left out of the store search.
 - **For loose meat and produce, add the weight**: `chicken drumsticks 1.7kg`. Per-kg
-  products are priced at that weight.
+  products are priced at that weight. For loose produce you'd rather count (potatoes,
+  onions), switch the item to **Each** and set how many; the price is an estimate from
+  the weight per item (≈200 g unless you change it), as the store charges the real weight.
+- **Club Deals and specials** are applied automatically and tagged on the card.
 - Keep names general where you can (`garlic broccoli` beats a full product title from
   one store); then use **Change product** to lock the exact one.
 
@@ -87,6 +90,7 @@ Companion app) after installing.
 | Service | What it does |
 |---|---|
 | `nz_grocery_compare.add_item` / `remove_item` / `clear_list` | Edit the grocery list (adding an item that's already there adds one more) |
+| `nz_grocery_compare.set_buy_mode` | Buy a loose product by count ("each") or by weight |
 | `nz_grocery_compare.search_products` | Search every store and return products, closest size first (returns a response) |
 | `nz_grocery_compare.add_product` | Add a specific product to the list, already locked in |
 | `nz_grocery_compare.find_options` | Search every store for an item and return the closest-sized options (returns a response) |

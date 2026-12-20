@@ -179,6 +179,7 @@ class _QuantityStub:
 
     quantity_for = NzGroceryCoordinator.quantity_for
     line_total = NzGroceryCoordinator.line_total
+    each_grams = NzGroceryCoordinator.each_grams
 
     def __init__(self, quantities: dict[str, int] | None = None) -> None:
         self.quantities = quantities or {}

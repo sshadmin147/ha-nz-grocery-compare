@@ -41,7 +41,8 @@ from .woolworths import CookieExpiredError, WoolworthsClient, present_name
 _LOGGER = logging.getLogger(__name__)
 
 RESOLUTION_TTL = 6 * 3600  # re-match each item at least this often (s)
-SPECIALS_TTL = 3600  # specials change weekly; an hour is plenty (s)
+SPECIALS_TTL = 3600
+DEFAULT_EACH_GRAMS = 200  # a medium potato/onion/apple; only for estimates  # specials change weekly; an hour is plenty (s)
 
 # Minimum gap between browser logins for one chain. Guards against a re-login
 # storm: a fresh Club+ login invalidates the previous session, so hammering
@@ -148,6 +149,11 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.store_choice: dict[str, str] = {}
         self._choice_store: Store[dict[str, str]] = Store(
             hass, 1, f"{DOMAIN}.store_choice.{entry.entry_id}"
+        )
+        # {phrase: estimated grams each} for loose produce bought by count.
+        self.buy_each: dict[str, float] = {}
+        self._each_store: Store[dict[str, float]] = Store(
+            hass, 1, f"{DOMAIN}.buy_each.{entry.entry_id}"
         )
         # {chain: {phrase: iso time}} — what was put in each trolley. Saved,
         # so a restart doesn't forget and offer to send it again.
@@ -351,6 +357,7 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.quantities = await self._qty_store.async_load() or {}
         self.store_choice = await self._choice_store.async_load() or {}
         self.carted = await self._carted_store.async_load() or {}
+        self.buy_each = await self._each_store.async_load() or {}
         self._qty_loaded = True
         stored = await self._list_store.async_load()
         if stored is not None:
@@ -940,10 +947,24 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             del self.quantities[phrase]
         await self._qty_store.async_save(self.quantities)
 
+    def each_grams(self, phrase: str) -> float | None:
+        """Estimated grams per item when a loose product is bought by count."""
+        return getattr(self, "buy_each", {}).get(phrase)
+
     def line_total(self, phrase: str, item: dict[str, Any] | None) -> float | None:
-        """What one list line costs at one chain (weight- and quantity-aware)."""
+        """What one list line costs at one chain (weight- and quantity-aware).
+
+        A loose (per-kg) product bought by count is an estimate: count ×
+        estimated weight each × price per kg — the store charges the actual
+        weight at packing.
+        """
         if not item:
             return None
+        each_g = self.each_grams(phrase)
+        price = item.get("price_nzd")
+        if item.get("by_weight") and each_g and isinstance(price, (int, float)):
+            count = max(1, math.ceil(self.quantity_for(phrase)))
+            return round(price * count * each_g / 1000, 2)
         return line_cost(
             item.get("price_nzd"),
             bool(item.get("by_weight")),
@@ -1029,6 +1050,8 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             self.store_choice.pop(phrase, None)
         await self._choice_store.async_save(self.store_choice)
+        if self.buy_each.pop(phrase, None) is not None:
+            await self._each_store.async_save(self.buy_each)
         if self.data:
             self.async_set_updated_data(dict(self.data))
 
@@ -1051,6 +1074,9 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         item = ((self.data or {}).get("prices", {}).get(phrase) or {}).get(chain) or {}
         qty = self.quantity_for(phrase)
+        if item.get("by_weight") and self.each_grams(phrase):
+            # Bought by count ("7 potatoes"): whole units, not kg.
+            return (float(max(1, math.ceil(qty))), False)
         if item.get("by_weight"):
             kg = parse_request(phrase).weight_kg
             return (round((kg or 1) * qty, 3), True)
@@ -1201,12 +1227,33 @@ class NzGroceryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._qty_store.async_save(self.quantities)
         self.store_choice.pop(phrase, None)
         await self._choice_store.async_save(self.store_choice)
+        if self.buy_each.pop(phrase, None) is not None:
+            await self._each_store.async_save(self.buy_each)
         for bucket in self.carted.values():
             bucket.pop(phrase, None)
         await self._carted_store.async_save(self.carted)
         self.forget_resolution(phrase)
         self.resolver.prune_shortlists(set(self.items))
         self._drop_from_data({phrase})
+
+    async def async_set_buy_mode(
+        self, phrase: str, mode: str, each_grams: float | None = None
+    ) -> None:
+        """Buy a loose product by weight (kg) or by count (each).
+
+        By count, `each_grams` is the estimated weight of one item, used only
+        for the price estimate; the trolley gets a whole-unit quantity.
+        """
+        item = self._find_item(phrase) or phrase
+        if mode == "each":
+            self.buy_each[item] = float(each_grams or self.buy_each.get(item) or DEFAULT_EACH_GRAMS)
+        else:
+            self.buy_each.pop(item, None)
+        await self._each_store.async_save(self.buy_each)
+        if self.data:
+            data = dict(self.data)
+            data["basket_totals"] = self._compute_basket_totals(data.get("prices", {}))
+            self.async_set_updated_data(data)
 
     async def async_clear_list(self) -> None:
         for phrase in list(self.items):

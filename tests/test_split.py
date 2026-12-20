@@ -8,6 +8,7 @@ from custom_components.nz_grocery_compare.coordinator import NzGroceryCoordinato
 class _Stub:
     quantity_for = C.quantity_for
     line_total = C.line_total
+    each_grams = C.each_grams
     _buyable = C._buyable
     assigned_store = C.assigned_store
     split_plan = C.split_plan
@@ -90,3 +91,19 @@ def test_offer_price_overrides_shelf_price() -> None:
     row = prices["tomatoes"]["newworld"]
     assert row["price_nzd"] == 1.89 and row["was_price_nzd"] == 2.79
     assert row["deal"] == "club" and row["unit_price"] == 4.73
+
+
+def test_loose_produce_bought_by_count() -> None:
+    prices = {"white washed potatoes": {
+        "paknsave": _p(3.49, by_weight=True, product_id="5045849-KGM-000"),
+        "newworld": None,
+    }}
+    stub = _Stub(prices)
+    stub.wanted_amount = C.wanted_amount.__get__(stub)
+    stub.quantities = {"white washed potatoes": 7}
+    # By weight (default): 7 kg.
+    assert stub.line_total("white washed potatoes", prices["white washed potatoes"]["paknsave"]) == 24.43
+    # By count at ~200 g each: 7 × 0.2 kg × $3.49 ≈ $4.89, and 7 whole units.
+    stub.buy_each = {"white washed potatoes": 200}
+    assert stub.line_total("white washed potatoes", prices["white washed potatoes"]["paknsave"]) == 4.89
+    assert stub.wanted_amount("white washed potatoes", "paknsave") == (7.0, False)

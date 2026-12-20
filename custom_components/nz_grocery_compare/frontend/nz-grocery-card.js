@@ -395,8 +395,11 @@ class NzGroceryCard extends HTMLElement {
       if (s.size_match === "different") flags.push(`<span class="flag" title="Different size">≠ size</span>`);
       if (s.in_stock === false) flags.push(`<span class="flag">out of stock</span>`);
       if (s.deal) flags.push(dealTag(s.deal, s.was_price_nzd));
-      const meta = [s.size, unitPrice(s), s.by_weight && item.requested_size ? `× ${item.requested_size}` : ""]
-        .filter(Boolean).join(" · ");
+      const eachG = item.each_grams;
+      const weightNote = s.by_weight && eachG
+        ? `× ${qtyLabel(qty)} each (≈${((qty * eachG) / 1000).toFixed(1)} kg, estimate)`
+        : s.by_weight && item.requested_size ? `× ${item.requested_size}` : "";
+      const meta = [s.size, unitPrice(s), weightNote].filter(Boolean).join(" · ");
       const name = s.url
         ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>`
         : esc(s.name);
@@ -413,16 +416,26 @@ class NzGroceryCard extends HTMLElement {
     });
 
     const open = this._open === phrase;
+    const loose = chains.some((c) => item.stores?.[c]?.found && item.stores[c].by_weight);
+    const eachMode = loose && item.each_grams;
+    const modeBar = loose
+      ? `<div class="actions" style="align-items:center">
+          <span class="note">Buy by</span>
+          <button class="btn small ${eachMode ? "ghost" : ""}" data-act="mode" data-phrase="${esc(phrase)}" data-mode="weight">kg</button>
+          <button class="btn small ${eachMode ? "" : "ghost"}" data-act="mode" data-phrase="${esc(phrase)}" data-mode="each">Each</button>
+          ${eachMode ? `<button class="btn ghost small" data-act="eachg" data-phrase="${esc(phrase)}" data-g="${item.each_grams}">≈${Math.round(item.each_grams)} g each</button>` : ""}
+        </div>` : "";
     return `<div class="item">
       <div class="item-head">
         <div class="item-name">${esc(item.search_text || phrase)}${item.requested_size ? `<span class="req">${esc(item.requested_size)}</span>` : ""}</div>
         <div class="qty">
           <button data-act="qty" data-phrase="${esc(phrase)}" data-delta="-1" aria-label="Fewer">−</button>
-          <span>×${qtyLabel(qty)}</span>
+          <span>${eachMode ? `${Math.max(1, Math.ceil(qty))} each` : `×${qtyLabel(qty)}`}</span>
           <button data-act="qty" data-phrase="${esc(phrase)}" data-delta="1" aria-label="More">+</button>
         </div>
       </div>
       ${rows.join("")}
+      ${modeBar}
       <div class="actions">
         <button class="btn ghost small" data-act="pick" data-phrase="${esc(phrase)}">${open ? "Close" : "Change product"}</button>
         <button class="btn ghost small" data-act="remove" data-phrase="${esc(phrase)}">Remove</button>
@@ -661,6 +674,16 @@ class NzGroceryCard extends HTMLElement {
         case "checktrolleys":
           await this._checkTrolleys(true);
           return;
+        case "mode":
+          await h.callService(DOMAIN, "set_buy_mode", { item: d.phrase, mode: d.mode });
+          break;
+        case "eachg": {
+          const v = prompt("About how many grams is one? (used to estimate the price — the store charges the actual weight)", d.g);
+          const g = Number(v);
+          if (!v || !Number.isFinite(g) || g < 5) return;
+          await h.callService(DOMAIN, "set_buy_mode", { item: d.phrase, mode: "each", each_grams: g });
+          break;
+        }
         case "avail":
           await h.callService(DOMAIN, "set_store_availability", {
             phrase: d.phrase, chain: d.chain, available: !!d.on,

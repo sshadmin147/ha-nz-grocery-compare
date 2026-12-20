@@ -95,6 +95,14 @@ _ADD_ITEM_SCHEMA = vol.Schema(
 
 _REMOVE_ITEM_SCHEMA = vol.Schema({vol.Required("item"): str})
 
+_BUY_MODE_SCHEMA = vol.Schema(
+    {
+        vol.Required("item"): str,
+        vol.Required("mode"): vol.In(["each", "weight"]),
+        vol.Optional("each_grams"): vol.All(vol.Coerce(float), vol.Range(min=5, max=5000)),
+    }
+)
+
 _ASSIGN_STORE_SCHEMA = vol.Schema(
     {
         vol.Required("phrase"): str,
@@ -560,6 +568,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NzGroceryConfigEntry) ->
         DOMAIN, "remove_item", handle_remove_item, schema=_REMOVE_ITEM_SCHEMA
     )
     hass.services.async_register(DOMAIN, "clear_list", handle_clear_list)
+
+    async def handle_buy_mode(call: ServiceCall) -> None:
+        await coordinator.async_set_buy_mode(
+            call.data["item"], call.data["mode"], call.data.get("each_grams")
+        )
+
+    hass.services.async_register(
+        DOMAIN, "set_buy_mode", handle_buy_mode, schema=_BUY_MODE_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, "set_store_availability", handle_store_availability,
         schema=_STORE_AVAILABILITY_SCHEMA,
@@ -622,7 +639,7 @@ async def async_unload_entry(
         "build_cart", "approve_cart", "schedule_build", "relogin",
         "set_quantity", "find_options", "select_product", "clear_selection",
         "search_products", "add_product", "assign_store", "add_to_trolley", "check_trolleys",
-        "set_store_availability", "add_item", "remove_item", "clear_list",
+        "set_store_availability", "add_item", "remove_item", "clear_list", "set_buy_mode",
     ):
         hass.services.async_remove(DOMAIN, service)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

@@ -132,6 +132,7 @@ class NzGroceryShoppingListSensor(NzGroceryEntity, SensorEntity):
                 "quantity": self.coordinator.quantity_for(phrase),
                 "stores": {},
                 "options": shortlists.get(phrase, {}),
+                "each_grams": self.coordinator.each_grams(phrase),
                 "assigned": self.coordinator.assigned_store(phrase),
                 "assigned_by_you": phrase in self.coordinator.store_choice,
             }

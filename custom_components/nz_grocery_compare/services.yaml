@@ -360,3 +360,31 @@ remove_item:
 clear_list:
   name: Clear list
   description: Remove every item from the grocery list.
+
+set_buy_mode:
+  name: Buy loose produce by count or weight
+  description: >-
+    For loose (per-kg) products such as potatoes: buy by count ("7 each") or
+    by weight. By count, the price is an estimate from the weight per item.
+  fields:
+    item:
+      name: Item
+      required: true
+      selector:
+        text:
+    mode:
+      name: Buy by
+      required: true
+      selector:
+        select:
+          options: [each, weight]
+    each_grams:
+      name: Estimated grams each
+      required: false
+      default: 200
+      selector:
+        number:
+          min: 5
+          max: 5000
+          unit_of_measurement: g
+          mode: box

@@ -33,10 +33,13 @@ class _Stub:
     _drop_from_data = C._drop_from_data
     _compute_basket_totals = C._compute_basket_totals
     line_total = C.line_total
+    each_grams = C.each_grams
     _snapshot = C._snapshot
 
     def __init__(self):
         self.items, self.quantities, self.store_choice, self.carted = [], {}, {}, {}
+        self.buy_each = {}
+        self._each_store = _Store()
         self._list_store = _Store()
         self._qty_store = _Store()
         self._choice_store = _Store()
